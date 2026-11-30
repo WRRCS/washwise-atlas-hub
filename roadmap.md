@@ -148,3 +148,6 @@
 - [x] Independent drive/other entry edit, zero, deletion, persistent exclusions and audit; shared totals/report path. Transactional regression fixtures passed and rolled back; 383 unit tests passed.
 - [ ] Verify admin-screen edit/delete/refresh — blocked: requester session has no match and temporary test-user creation fails. Controls are not published.
 - [x] Correct Ashley’s November 24 clock: first paid start now 9:21am, original 2:13–2:20pm unpaid lunch retained, mistaken resumed multi-day clock zeroed at 2:20pm. All November 24/28 visits untouched; two system-applied owner-request audits retain exact before/after records. November 28 retains 298.0358 recorded on-site minutes with no multi-day clock. Reports share the recorded-visit fallback; all 383 unit tests pass.
+
+## Airstream SOP
+- [x] Added Sean & Staci Ryan’s active Airstream Turnover SOP to the library with eight readable English/Ukrainian sections and linked it to the existing Airstream property at 7567 Morrison. Verified the property link, service type, step count and translations; cleaner-facing text contains no laundry dollar amounts and the price-bearing source PDF was not attached.
