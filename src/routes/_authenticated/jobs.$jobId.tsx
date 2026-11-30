@@ -40,6 +40,7 @@ import { jobPhotoQueue } from "@/lib/job-photo-queue";
 import { reuseSignedUrls } from "@/lib/photo-url-reuse";
 import { getJobInventory } from "@/lib/property-inventory.functions";
 import { JobInventoryTab, jobInventoryKey } from "@/components/job-inventory-tab";
+import { jobNotesAndAccess, type JobAccessSpecs } from "@/lib/job-notes";
 
 
 export const Route = createFileRoute("/_authenticated/jobs/$jobId")({
@@ -248,7 +249,56 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
         }
       />
 
-      <div className="max-w-4xl mx-auto w-full px-6 md:px-8 py-8 grid md:grid-cols-3 gap-8">
+      {/* Notes & access sit straight under the title/address so the cleaner sees the unit before anything else. */}
+      {(() => {
+        const { rows, clientNotes, hasAny } = jobNotesAndAccess({
+          notes: job.notes,
+          property_specs: ((job as { property_specs?: JobAccessSpecs | null }).property_specs ?? null),
+          client_notes: (job as { client_notes?: Array<{ id: string; note: string; created_at: string }> }).client_notes ?? [],
+        });
+        if (!hasAny) {
+          return perms?.isOwner && job.client?.id ? (
+            <div className="max-w-4xl mx-auto w-full px-6 md:px-8 pt-6">
+              <p className="text-xs text-muted-foreground">
+                {t("No access info on file.")}{" "}
+                <Link to="/clients/$clientId" params={{ clientId: job.client.id }} className="text-brand hover:underline">
+                  {t("Add door codes & property specs →")}
+                </Link>
+              </p>
+            </div>
+          ) : null;
+        }
+        return (
+          <div className="max-w-4xl mx-auto w-full px-6 md:px-8 pt-6">
+            <section className="bg-card p-4 sm:p-5 rounded-xl ring-1 ring-black/5 space-y-3">
+              <h4 className="text-xs uppercase tracking-wider text-muted-foreground">{t("Notes & access")}</h4>
+              <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                {rows.map((r) => (
+                  <div key={r.label} className={r.label === "Job notes" ? "sm:col-span-2" : "min-w-0"}>
+                    <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{t(r.label)}</dt>
+                    <dd className={`text-sm whitespace-pre-wrap [overflow-wrap:anywhere] ${r.label === "Job notes" ? "font-medium" : ""}`}>{r.text}</dd>
+                  </div>
+                ))}
+              </dl>
+              {clientNotes.length > 0 && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("Client notes")}</div>
+                  <ul className="space-y-2 mt-1">
+                    {clientNotes.map((n) => (
+                      <li key={n.id} className="text-sm whitespace-pre-wrap border-l-2 border-brand/30 pl-2">
+                        {n.note}
+                        <div className="text-[10px] text-muted-foreground">{format(new Date(n.created_at), "MMM d, yyyy", dateLocaleOpts())}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          </div>
+        );
+      })()}
+
+      <div className="max-w-4xl mx-auto w-full px-6 md:px-8 pt-4 pb-8 grid md:grid-cols-3 gap-8">
         <section className="md:col-span-2 bg-card p-6 rounded-xl ring-1 ring-black/5">
           <Tabs value={detailTab} onValueChange={setDetailTab}>
             <TabsList className="h-auto flex-wrap gap-2 bg-transparent p-0">
@@ -490,74 +540,6 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
             {canMessageClient && <JobAssigneesEditor jobId={jobId} assignees={job.assignees ?? []} recurring={!!job.recurrence_group_id} />}
           </div>
 
-          {(() => {
-            const s = ((job as any).property_specs ?? null) as {
-              key_location: string | null;
-              access_notes: string | null;
-              pets: string | null;
-              parking_notes: string | null;
-              special_instructions: string | null;
-            } | null;
-            const clientNotes = ((job as any).client_notes ?? []) as Array<{ id: string; note: string; created_at: string }>;
-            const rows: Array<[string, string | null]> = s
-              ? [
-                  ["Door / key", s.key_location],
-                  ["Access notes", s.access_notes],
-                  ["Pets", s.pets],
-                  ["Parking", s.parking_notes],
-                  ["Special instructions", s.special_instructions],
-                ].filter(([, v]) => v && v.trim()) as Array<[string, string]>
-              : [];
-            const hasAny = rows.length > 0 || clientNotes.length > 0 || (job.notes && job.notes.trim());
-            return (
-              <div className="bg-card p-5 rounded-xl ring-1 ring-black/5 space-y-3">
-                <h4 className="text-xs uppercase tracking-wider text-muted-foreground">{t("Notes & access")}</h4>
-                {rows.length > 0 && (
-                  <dl className="space-y-2">
-                    {rows.map(([k, v]) => (
-                      <div key={k}>
-                        <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{t(k)}</dt>
-                        <dd className="text-sm whitespace-pre-wrap">{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {job.notes && job.notes.trim() && (
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("Job notes")}</div>
-                    <p className="text-sm whitespace-pre-wrap">{job.notes}</p>
-                  </div>
-                )}
-                {clientNotes.length > 0 && (
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("Client notes")}</div>
-                    <ul className="space-y-2 mt-1">
-                      {clientNotes.map((n) => (
-                        <li key={n.id} className="text-sm whitespace-pre-wrap border-l-2 border-brand/30 pl-2">
-                          {n.note}
-                          <div className="text-[10px] text-muted-foreground">{format(new Date(n.created_at), "MMM d, yyyy", dateLocaleOpts())}</div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {!hasAny && (
-                  perms?.isOwner ? (
-                    <div className="text-xs text-muted-foreground">
-                      No access info on file.{" "}
-                      {job.client?.id && (
-                        <Link to="/clients/$clientId" params={{ clientId: job.client.id }} className="text-brand hover:underline">
-                          Add door codes &amp; property specs →
-                        </Link>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">{t("No door codes or access notes on file — ask a manager to add them.")}</p>
-                  )
-                )}
-              </div>
-            );
-          })()}
 
 
           {(job as any).external_source === "turno" && (job as any).external_metadata && (

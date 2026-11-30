@@ -309,6 +309,8 @@ const UK: Record<string, string> = {
   "No tips this month.": "Цього місяця чайових немає.",
   "Not found.": "Не знайдено.",
   "Notes & access": "Нотатки та доступ",
+  "No access info on file.": "У картці немає інформації про доступ.",
+  "Add door codes & property specs →": "Додати коди дверей та відомості про об’єкт →",
   "Notes (optional)": "Нотатки (необов’язково)",
   "Notifications disabled": "Сповіщення вимкнено",
   "On iPhone/iPad, tap Share →": "На iPhone/iPad натисніть «Поділитися» →",
