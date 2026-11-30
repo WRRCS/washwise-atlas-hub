@@ -1059,7 +1059,7 @@ function SchedulePage() {
                                         {colorEditId === j.id ? "Hide colors" : "Change color"}
                                       </button>
                                     ) : <span />}
-                                    <button type="button" onClick={() => setOpenJob({ jobId: j.id, employeeId: emp.id })} className="text-[11px] font-medium text-brand inline-flex items-center gap-1 hover:underline">
+                                    <button type="button" onClick={() => setOpenJob({ jobId: j.id, employeeId: emp.id })} className="text-xs font-semibold text-brand-accent inline-flex items-center gap-1 hover:opacity-80">
                                       {tr("Open job")} <ExternalLink className="size-3" />
                                     </button>
                                   </div>
