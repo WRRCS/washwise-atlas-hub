@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Masha Nov 30 clock-out denied: active confirmed account had no user_roles row. Restored employee role only; atomic clock-out/visit closure verified under her identity in a rolled-back regression, and phone-sized signed-in My Jobs shows the original open clock and controls. No hours altered or messages sent; shared production data fix is live immediately.
+
 - [x] Fix "Apply to employees" reminder-settings save error (no unique match). Verified upsert twice.
 - [x] Team schedule reminders by text built (employees only, published cleanings, 30-min lateness cutoff); settings changes rebuild upcoming reminders. Tests pass, DB checks rolled back.
 - [x] Business texting number (360) 685-1260 saved in app settings; it is on the connected Twilio account (SMS-capable).
