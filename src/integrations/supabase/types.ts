@@ -867,6 +867,86 @@ export type Database = {
           },
         ]
       }
+      drive_time_corrections: {
+        Row: {
+          category: string
+          corrected_at: string
+          corrected_end: string | null
+          corrected_start: string | null
+          editor_id: string
+          employee_id: string
+          id: string
+          job_id: string | null
+          original_end: string
+          original_start: string
+          reason: string
+          source: string
+          source_id: string
+          tenant_id: string
+        }
+        Insert: {
+          category: string
+          corrected_at?: string
+          corrected_end?: string | null
+          corrected_start?: string | null
+          editor_id: string
+          employee_id: string
+          id?: string
+          job_id?: string | null
+          original_end: string
+          original_start: string
+          reason?: string
+          source: string
+          source_id: string
+          tenant_id: string
+        }
+        Update: {
+          category?: string
+          corrected_at?: string
+          corrected_end?: string | null
+          corrected_start?: string | null
+          editor_id?: string
+          employee_id?: string
+          id?: string
+          job_id?: string | null
+          original_end?: string
+          original_start?: string
+          reason?: string
+          source?: string
+          source_id?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "drive_time_corrections_editor_id_fkey"
+            columns: ["editor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drive_time_corrections_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drive_time_corrections_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drive_time_corrections_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_templates: {
         Row: {
           body_html: string
@@ -4541,6 +4621,22 @@ export type Database = {
       }
       _reports_can_cpni: { Args: never; Returns: boolean }
       _reports_guard: { Args: never; Returns: undefined }
+      admin_correct_drive: {
+        Args: {
+          _employee: string
+          _end: string
+          _expected: Json
+          _from: string
+          _original_end: string
+          _original_start: string
+          _reason?: string
+          _source: string
+          _source_id: string
+          _start: string
+          _to: string
+        }
+        Returns: string
+      }
       admin_correct_timesheet: {
         Args: {
           _employee: string
@@ -4980,6 +5076,22 @@ export type Database = {
         Returns: {
           created_at: string
           name: string
+        }[]
+      }
+      timesheet_paid_segments: {
+        Args: { _apply?: boolean; _from: string; _to: string }
+        Returns: {
+          category: string
+          correction_id: string
+          ended_at: string
+          job_id: string
+          origin: string
+          original_end: string
+          original_start: string
+          source: string
+          source_id: string
+          started_at: string
+          user_id: string
         }[]
       }
     }

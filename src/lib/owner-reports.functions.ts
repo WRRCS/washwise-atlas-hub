@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { payrollForRange } from "./payroll-calc";
 
 const rangeSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -250,12 +251,14 @@ export type PayrollRow = {
   employee_id: string;
   full_name: string;
   hours: number;
+  regular_hours: number;
+  overtime_hours: number;
   hourly_rate_cents: number | null;
   gross_cents: number;
   tips_cents: number;
 };
 
-/** Owner/manager-only pay-period summary: hours × rate plus tips per person. */
+/** Owner/manager-only wages: adjusted intervals and Monday–Sunday overtime; tips separate. */
 export const reportPayroll = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => rangeSchema.parse(input))
@@ -267,12 +270,17 @@ export const reportPayroll = createServerFn({ method: "POST" })
     ]);
     if (!isOwner && !isMgr) throw new Error("Only owners and managers can view payroll.");
 
-    const { data: rows, error } = await sb.rpc("report_timesheets", { _from: data.from, _to: data.to });
+    const first = new Date(data.from + "T12:00:00Z");
+    first.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
+    const { data: rows, error } = await sb.rpc("report_timesheets", { _from: first.toISOString().slice(0,10), _to: data.to });
     if (error) throw new Error(error.message);
     const hours = new Map<string, number>();
+    const days = new Map<string,Map<string,number>>();
     for (const r of rows ?? []) {
       if (!r.user_id) continue;
-      hours.set(r.user_id, (hours.get(r.user_id) ?? 0) + Number(r.hours || 0));
+      const perDay = days.get(r.user_id) ?? new Map<string,number>();
+      perDay.set(r.work_date,(perDay.get(r.work_date)??0)+Number(r.hours||0)*60); days.set(r.user_id,perDay);
+      if(r.work_date>=data.from) hours.set(r.user_id, (hours.get(r.user_id) ?? 0) + Number(r.hours || 0));
     }
 
     const toEnd = new Date(new Date(data.to + "T00:00:00Z").getTime() + 86400000).toISOString();
@@ -289,19 +297,26 @@ export const reportPayroll = createServerFn({ method: "POST" })
 
     const ids = [...new Set([...hours.keys(), ...tipMap.keys()])];
     if (!ids.length) return [];
-    const { data: profs } = await sb.from("profiles").select("id, full_name, hourly_rate_cents").in("id", ids);
+    const {data:tenant}=await context.supabase.rpc("current_tenant_id");
+    if(!tenant) throw new Error("Business not found");
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const { data: profs,error:rateError } = await supabaseAdmin.from("profiles").select("id, full_name, hourly_rate_cents").eq("tenant_id",tenant).in("id", ids);
+    if(rateError)throw new Error(rateError.message);
     const pm = new Map<string, any>((profs ?? []).map((p: any) => [p.id, p]));
     return ids
       .map((id) => {
         const p = pm.get(id);
         const h = Math.round((hours.get(id) ?? 0) * 100) / 100;
         const rate = p?.hourly_rate_cents ?? null;
+        const paid=payrollForRange([...(days.get(id)??[])].map(([day,minutes])=>({day,minutes})),data.from,data.to,rate??0);
         return {
           employee_id: id,
           full_name: p?.full_name ?? "Unknown",
           hours: h,
+          regular_hours: paid.regularMin/60,
+          overtime_hours: paid.overtimeMin/60,
           hourly_rate_cents: rate,
-          gross_cents: rate ? Math.round(h * rate) : 0,
+          gross_cents: paid.cents,
           tips_cents: tipMap.get(id) ?? 0,
         };
       })

@@ -1,0 +1,1 @@
+DO $$ DECLARE def text;BEGIN SELECT pg_get_functiondef('public.timesheet_paid_segments(timestamptz,timestamptz,boolean)'::regprocedure) INTO def;def:=replace(def,' OR _to-_from>interval ''370 days''','');EXECUTE def;END $$;

@@ -142,3 +142,9 @@
 
 - [x] Archiving a cleaner takes them off upcoming not-started cleanings and opens a spot on each (partners stay; publish state kept; no notices). Romeo's 26 Chuckanut dates moved. Open shifts row shows shared open spots with Pick up / Remove spot; claims are locked so one spot = one person. 7 open-shift tests pass; owner schedule view checked.
 - [ ] Real pick-up tap by a cleaner — not tried, so no real staff got assigned or notified.
+
+## Independent drive-time corrections
+- [x] Investigate Ashley Nov 28: raw clock spans Nov 24 2:20pm–Nov 28 2:20pm; inferred midnight-to-arrival gap produces 9h22m, daily paid span 14h20m. Original records unchanged.
+- [x] Independent drive/other entry edit, zero, deletion, persistent exclusions and audit; shared totals/report path. Transactional regression fixtures passed and rolled back; 383 unit tests passed.
+- [ ] Verify admin-screen edit/delete/refresh — blocked: requester session has no match and temporary test-user creation fails. Controls are not published.
+- [x] Correct Ashley’s November 24 clock: first paid start now 9:21am, original 2:13–2:20pm unpaid lunch retained, mistaken resumed multi-day clock zeroed at 2:20pm. All November 24/28 visits untouched; two system-applied owner-request audits retain exact before/after records. November 28 retains 298.0358 recorded on-site minutes with no multi-day clock. Reports share the recorded-visit fallback; all 383 unit tests pass.

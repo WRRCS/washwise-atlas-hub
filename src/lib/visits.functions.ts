@@ -226,7 +226,10 @@ export type DailyTimesheet = {
   from: string;
   to: string;
   rows: DailyRow[];
-  entries: { id: string; employee_id: string; employee_name: string; started_at: string; ended_at: string | null; kind?: string; job_id?:string|null; activity_type?:string; description?: string | null }[];
+  entries: { id: string; employee_id: string; employee_name: string; started_at: string; ended_at: string | null; kind?: string; job_id?:string|null; activity_type?:string; category?:string; description?: string | null }[];
+  adjusted?: boolean;
+  adjustedEntries?: DailyTimesheet["entries"];
+  rawEntries?: { id: string; employee_id: string; employee_name: string; started_at: string; ended_at: string | null; job_id: string | null }[];
   clockRecords: (ClockRecord & {employee_id: string})[];
 };
 
@@ -298,34 +301,25 @@ export const listDailyTimesheet = createServerFn({ method: "POST" })
         });
       }
     }
-    // Drive/other time = gap since the cleaner clocked in or left their previous job.
-    const paidRows = [...(entries ?? []), ...(clockRows ?? []).filter((r:any)=>r.kind === "work")];
-    const entryList = (paidRows as any[]).map((e) => ({
-      id: e.id, kind: e.kind, activity_type:e.activity_type, description: e.description ?? null, job_id:e.job_id, employee_id: e.user_id, employee_name: names.get(e.user_id) ?? "Unknown", started_at: e.started_at, ended_at: e.ended_at,
+    // One canonical paid-interval path: deduplicated, lunch separate, permanent gap exclusions applied.
+    const { data: segments, error: segmentError } = await context.supabase.rpc("timesheet_paid_segments", { _from: data.from, _to: data.to, _apply: true });
+    if (segmentError) throw new Error(segmentError.message);
+    const entryList = (segments ?? []).map(e => ({
+      id: `${e.source_id}:${e.started_at}:${e.category}`, kind: "work", category: e.category,
+      activity_type: e.category === "drive" ? "drive" : "work", description: e.origin, job_id: e.job_id,
+      employee_id: e.user_id, employee_name: names.get(e.user_id) ?? "Unknown", started_at: e.started_at, ended_at: e.ended_at,
     }));
-    const byEmp = new Map<string, DailyRow[]>();
-    for (const r of rows) if (r.arrived_at) byEmp.set(r.employee_id, [...(byEmp.get(r.employee_id) ?? []), r]);
-    for (const [emp, list] of byEmp) {
-      list.sort((a, b) => (a.arrived_at??"").localeCompare(b.arrived_at??""));
-      const clockIn = entryList.filter((e) => e.employee_id === emp).map((e) => e.started_at < data.from ? data.from : e.started_at).sort()[0] ?? null;
-      let prev: string | null = clockIn;
-      for (const r of list) {
-        if (prev && r.arrived_at && prev < r.arrived_at) r.drive_min = entryList.filter(e=>e.employee_id===emp).reduce((sum,e)=>sum+intervalMinutes(e,Date.now(),Date.parse(prev ?? data.from),Date.parse(r.arrived_at ?? data.to)),0);
-        prev = r.left_at;
-      }
-    }
     for(const r of rows) {
       r.attendance_status=attendanceMap.get(`${r.employee_id}|${r.job_id}`)??null;
-      if(r.attendance_status) {
-        const first=rows.find(x=>x.employee_id===r.employee_id&&x.job_id===r.job_id);
-        r.drive_min=first===r ? entryList.filter(e=>e.employee_id===r.employee_id&&e.job_id===r.job_id&&e.activity_type==="drive").reduce((sum,e)=>sum+intervalMinutes(e,Date.now(),Date.parse(data.from),Date.parse(data.to)),0) : 0;
-      }
+      const first=rows.find(x=>x.employee_id===r.employee_id&&x.job_id===r.job_id);
+      r.drive_min=first===r ? entryList.filter(e=>e.employee_id===r.employee_id&&e.job_id===r.job_id&&e.category!=="work").reduce((sum,e)=>sum+intervalMinutes(e,Date.now(),Date.parse(data.from),Date.parse(data.to)),0) : 0;
     }
     rows.sort((a, b) => a.employee_name.localeCompare(b.employee_name) ||
       (a.arrived_at ?? a.scheduled_start ?? "").localeCompare(b.arrived_at ?? b.scheduled_start ?? ""));
     entryList.sort((a, b) => a.employee_name.localeCompare(b.employee_name) || a.started_at.localeCompare(b.started_at));
     const clockRecords = (clockRows ?? []).map((r:any)=>({...r,employee_id:r.user_id,employee_name:names.get(r.user_id) ?? "Unknown"}));
-    return { from: data.from, to: data.to, rows, entries: entryList, clockRecords };
+    const rawEntries = [...(entries ?? []), ...(clockRows ?? []).filter((r:any)=>r.kind === "work")].map((e:any)=>({id:e.id,employee_id:e.user_id,employee_name:names.get(e.user_id) ?? "Unknown",started_at:e.started_at,ended_at:e.ended_at,job_id:e.job_id}));
+    return { from: data.from, to: data.to, rows, entries: rawEntries, adjustedEntries: entryList, clockRecords, adjusted: true, rawEntries };
   });
 
 async function assertManagerVisit(context: { supabase: any; userId: string }, visitId: string) {

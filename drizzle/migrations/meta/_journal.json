@@ -505,6 +505,41 @@
       "when": 1795720317037,
       "tag": "0071_time_off_open_shifts",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796009055198,
+      "tag": "0072_independent_drive_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796009109665,
+      "tag": "0073_adjusted_time_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796009372478,
+      "tag": "0074_drive_correction_regression_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796009740233,
+      "tag": "0075_recorded_visit_pay_fallback",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796009800501,
+      "tag": "0076_preserve_timesheet_report_ranges",
+      "breakpoints": true
     }
   ]
 }

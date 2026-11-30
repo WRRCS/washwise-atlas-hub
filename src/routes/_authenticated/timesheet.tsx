@@ -1,4 +1,5 @@
 import { csvCell } from "@/lib/csv";
+import { DriveTimeDialog, driveDateTime } from "@/components/drive-time-dialog";
 import { useT, translateNow as tn, activeLocales, dateLocaleOpts } from "@/lib/i18n";
 import { TimesheetCorrectionDialog } from "@/components/timesheet-correction-dialog";
 import { DeleteLineConfirm, TimesheetLineDialog } from "@/components/timesheet-line-dialog";
@@ -65,6 +66,7 @@ function TimesheetPage() {
   const [view, setView] = useState<"day" | "week">("day");
   const [correction,setCorrection]=useState<{employeeId?:string;jobId?:string|null}|null>(null);
   const [line,setLine]=useState<DailyRow|null>(null);
+  const [drive,setDrive]=useState<{employeeId:string;name:string}|null>(null);
   const [who, setWho] = useState<string>("all");
   const from = zonedToUTCISO(format(day, "yyyy-MM-dd"), "00:00", "America/Los_Angeles");
   const to = zonedToUTCISO(format(addDays(day, 1), "yyyy-MM-dd"), "00:00", "America/Los_Angeles");
@@ -78,7 +80,7 @@ function TimesheetPage() {
     iso ? new Date(iso).toLocaleTimeString(activeLocales()[0] ?? "en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).toLowerCase() : "—";
 
   const rows = q.data?.rows ?? [];
-  const entries = q.data?.entries ?? [];
+  const entries = q.data?.adjustedEntries ?? q.data?.entries ?? [];
   const now = Date.now();
   const repeated = useMemo(() => repeatedLineKeys(rows), [rows]);
   const issueOf = (r: DailyRow): Issue => {
@@ -91,17 +93,13 @@ function TimesheetPage() {
   };
 
   const download = () => {
-    const lines = [["Employee", "Client", "Property", "Scheduled start", "Scheduled end", "Arrived", "Left", "On site", "Drive/other", "Issue"].join(",")];
-    for (const r of rows) {
-      lines.push([
-        r.employee_name, r.client, r.property ?? "", time(r.scheduled_start), time(r.scheduled_end),
-        time(r.arrived_at), time(r.left_at), r.arrived_at ? shortDur(mins(r.arrived_at, r.left_at)) : "",
-        shortDur(r.drive_min), issueOf(r) ?? "",
-      ].map(csvCell).join(","));
+    // One row per paid/unpaid interval, never duplicate appointment and clock totals.
+    const lines = ["Employee,Record,Client,Property,Start UTC,End UTC,Paid minutes,Unpaid lunch minutes,Source"];
+    for (const e of entries) {
+      const appointment=rows.find(r=>r.employee_id===e.employee_id&&r.job_id===e.job_id);
+      lines.push([e.employee_name,e.category === "drive" ? "Drive / calculated other" : e.category === "other" ? "Other work" : "Paid work",appointment?.client??"",appointment?.property??"",e.started_at,e.ended_at ?? "",dailyIntervalMinutes(e, { from, to }),0,e.description??""].map(csvCell).join(","));
     }
-    lines.push("", "Employee,Record,Start,End,Paid minutes,Unpaid lunch minutes,Description");
-    for (const e of entries) lines.push([e.employee_name,"Paid work",e.started_at,e.ended_at ?? "",dailyIntervalMinutes(e, { from, to }),0,""].map(csvCell).join(","));
-    for (const e of q.data?.clockRecords ?? []) if(e.kind === "lunch") lines.push([e.employee_name,"Unpaid lunch",e.started_at,e.ended_at ?? "",0,dailyIntervalMinutes(e, { from, to }),e.description].map(csvCell).join(","));
+    for (const e of q.data?.clockRecords ?? []) if(e.kind === "lunch") lines.push([e.employee_name,"Unpaid lunch","","",e.started_at,e.ended_at ?? "",0,dailyIntervalMinutes(e, { from, to }),e.description].map(csvCell).join(","));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
     a.download = `timesheet-${format(day, "yyyy-MM-dd")}.csv`;
@@ -193,7 +191,7 @@ function TimesheetPage() {
                 <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">{t("No jobs or time recorded this day.")}</td></tr>
               )}
               {shown(rows).map((r) => (
-                <TimesheetRow key={r.key} row={r} issue={issueOf(r)} time={time} isMgr={isMgr} from={from} to={to} onEdit={()=>setLine(r)} />
+                <TimesheetRow key={r.key} row={r} issue={issueOf(r)} time={time} isMgr={isMgr} from={from} to={to} onEdit={()=>setLine(r)} onDrive={()=>setDrive({employeeId:r.employee_id,name:r.employee_name})}/>
               ))}
             </tbody>
           </table>
@@ -209,7 +207,7 @@ function TimesheetPage() {
               <thead className="text-xs text-muted-foreground"><tr>
                 <th className="text-left px-4 py-2 font-medium">{t("Team member")}</th>
                 <th className="text-right px-4 py-2 font-medium">{t("Paid work")}</th>
-                <th className="text-right px-4 py-2 font-medium">{t("Drive")}</th>
+                <th className="text-right px-4 py-2 font-medium">{t("Drive / other")}</th>
                 <th className="text-right px-4 py-2 font-medium">{t("Unpaid lunch")}</th>
                 <th className="text-right px-4 py-2 font-medium">{t("Paid total")}</th>
                 {rates && <th className="text-right px-4 py-2 font-medium">{t("Earned")}</th>}
@@ -219,7 +217,7 @@ function TimesheetPage() {
                   <tr key={tot.name} className="border-t border-border/40 tabular-nums">
                     <td className="px-4 py-2">{tot.name}</td>
                     <td className="px-4 py-2 text-right">{shortDur(tot.total-tot.drive)}</td>
-                    <td className="px-4 py-2 text-right">{shortDur(tot.drive)}</td>
+                    <td className="px-4 py-2 text-right">{isMgr ? <Button variant="link" size="sm" aria-label={`Review drive for ${tot.name}`} onClick={()=>setDrive({employeeId:tot.id,name:tot.name})}>{shortDur(tot.drive)}</Button> : shortDur(tot.drive)}</td>
                     <td className="px-4 py-2 text-right">{shortDur(tot.unpaid)}</td>
                     <td className="px-4 py-2 text-right font-semibold">{shortDur(tot.total)}</td>
                     {rates && (() => {
@@ -236,6 +234,7 @@ function TimesheetPage() {
           </section>
         )}
 
+        {isMgr && shown(q.data?.rawEntries??[]).filter(e=>!e.ended_at || Date.parse(e.ended_at)-Date.parse(e.started_at)>86400000).map(e=><section key={e.id} className="border-l-4 border-warning px-4 py-3 bg-warning/10"><strong>{e.employee_name} · Multi-day / open clock record</strong><p className="text-sm">{driveDateTime(e.started_at)} – {e.ended_at?driveDateTime(e.ended_at):"Missing clock-out"}</p><Button variant="outline" size="sm" onClick={()=>setCorrection({employeeId:e.employee_id,jobId:e.job_id})}>Review original clock record</Button></section>)}
         {isMgr && (shown(entries).length>0 || shown(q.data?.clockRecords??[]).length>0) && (
           <section className="rounded-xl border border-border/60 bg-card">
             <div className="px-4 py-3 border-b border-border/60">
@@ -245,10 +244,10 @@ function TimesheetPage() {
               {shown([...entries,...(q.data?.clockRecords??[]).filter(e=>e.kind==="lunch")]).map((en) => (
                 <div key={en.id} className="px-4 py-2 flex flex-wrap items-center gap-3 text-sm">
                   <span className="font-medium w-40 truncate">{en.employee_name}</span>
-                  <span>{t(en.kind==="lunch"?"Unpaid lunch": "activity_type" in en&&en.activity_type==="drive"?"Drive":en.job_id?"Paid work":"Unscheduled work")}</span>
-                  <span>{time(en.started_at)} – {en.ended_at?time(en.ended_at):t("Missing clock-out")}</span>
+                  <span>{t(en.kind==="lunch"?"Unpaid lunch": "category" in en&&en.category==="drive"?"Drive / calculated other":"category" in en&&en.category==="other"?"Other work":en.job_id?"Paid work":"Unscheduled work")}</span>
+                  <span>{driveDateTime(en.started_at)} – {en.ended_at?driveDateTime(en.ended_at):t("Missing clock-out")}</span>
                   <span className="font-semibold tabular-nums">{(dailyIntervalMinutes(en,{from,to})/60).toFixed(2)} {t("hrs")}</span>
-                  <Button size="icon" variant="ghost" aria-label={t("Edit time record")} onClick={()=>setCorrection({employeeId:en.employee_id,jobId:en.job_id})}><Pencil className="size-4"/></Button>
+                  <Button size="icon" variant="ghost" aria-label={t("Edit time record")} onClick={()=>{"category" in en&&en.category!=="work" ? setDrive({employeeId:en.employee_id,name:en.employee_name}) : setCorrection({employeeId:en.employee_id,jobId:en.job_id});}}><Pencil className="size-4"/></Button>
                 </div>
               ))}
             </div>
@@ -257,6 +256,7 @@ function TimesheetPage() {
       </div>
       {line&&<TimesheetLineDialog key={line.key} row={line} dayKey={format(day,"yyyy-MM-dd")} from={from} to={to} onClose={()=>setLine(null)} onMoreCorrections={()=>{setCorrection({employeeId:line.employee_id,jobId:line.job_id});setLine(null);}}/>}
       {correction&&<TimesheetCorrectionDialog {...correction} from={from} to={to} onClose={()=>setCorrection(null)}/>}
+      {drive&&<DriveTimeDialog {...drive} from={from} to={to} onClose={()=>setDrive(null)}/>}
     </>
   );
 }
@@ -273,8 +273,8 @@ const ISSUE_STYLE: Record<Exclude<Issue, null>, string> = {
   "Repeated": "bg-destructive/10 text-destructive",
 };
 
-function TimesheetRow({ row: r, issue, time, isMgr,from,to,onEdit }: {
-  row: DailyRow; issue: Issue; time: (iso: string | null) => string; isMgr: boolean;from:string;to:string;onEdit:()=>void;
+function TimesheetRow({ row: r, issue, time, isMgr,from,to,onEdit,onDrive }: {
+  row: DailyRow; issue: Issue; time: (iso: string | null) => string; isMgr: boolean;from:string;to:string;onEdit:()=>void;onDrive:()=>void;
 }) {
   const onSite = r.arrived_at ? dailyIntervalMinutes({started_at:r.arrived_at,ended_at:r.left_at},{from,to}) : 0;
   const sched = r.scheduled_start && r.scheduled_end ? mins(r.scheduled_start, r.scheduled_end) : null;
@@ -323,7 +323,7 @@ function TimesheetRow({ row: r, issue, time, isMgr,from,to,onEdit }: {
         )}
       </td>
       <td className="px-4 py-4 text-[15px] tabular-nums">{shortDur(onSite)}</td>
-      <td className="px-4 py-4 text-[15px] tabular-nums">{shortDur(r.drive_min)}</td>
+      <td className="px-4 py-4 text-[15px] tabular-nums" onClick={e=>e.stopPropagation()}>{isMgr ? <Button variant="link" size="sm" aria-label={`Review drive for ${r.employee_name}`} onClick={onDrive}>{shortDur(r.drive_min)}</Button> : shortDur(r.drive_min)}</td>
       <td className="px-4 py-4">
         {issue && <span className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${ISSUE_STYLE[issue]}`}>{t(issue)}</span>}
       </td>

@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 import { ArchiveButton, ArchiveNotice, Column, Kpi, RangeBar, ReportTable, fmtDate, useArchiveGate, useDateRange } from "@/components/report-ui";
 
 export const Route = createFileRoute("/_authenticated/reports/timesheets")({
+  head:()=>({meta:[{title:"Timesheet reports — Wash Rinse Repeat"},{name:"description",content:"Adjusted paid work, drive time and payroll reports for Wash Rinse Repeat."},{property:"og:title",content:"Timesheet reports — Wash Rinse Repeat"},{property:"og:description",content:"Adjusted paid work, drive time and payroll reports for Wash Rinse Repeat."},{property:"og:type",content:"website"},{name:"twitter:card",content:"summary_large_image"}]}),
   component: TimesheetsReport,
 });
 
 function fmtTime(v: string | null) {
   if (!v) return "—";
-  return new Date(v).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return new Date(v).toLocaleString("en-US", { timeZone:"America/Los_Angeles",month:"short",day:"numeric",year:"numeric",hour: "numeric", minute: "2-digit" });
 }
 
 function TimesheetsReport() {
@@ -43,7 +44,8 @@ function TimesheetsReport() {
         "Employee": p.full_name,
         "Pay Period Start": from,
         "Pay Period End": to,
-        "Regular Hours": p.hours.toFixed(2),
+        "Regular Hours": p.regular_hours.toFixed(2),
+        "Overtime Hours": p.overtime_hours.toFixed(2),
         "Hourly Rate": p.hourly_rate_cents != null ? money(p.hourly_rate_cents) : "",
         "Gross Pay": money(p.gross_cents),
         "Tips": money(p.tips_cents),

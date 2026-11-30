@@ -13,7 +13,7 @@ describe("daily timesheet editable clock records", () => {
   it.each([null, "2026-10-26T09:00:00Z"])("retains the original overnight start and end %s on both days", async (ended_at) => {
     const stored = { id: "entry", user_id: "employee", started_at: "2026-10-26T06:00:00Z", ended_at };
     const supabase = {
-      rpc: async (name: string) => ({ data: name === "staff_directory" ? [{ id: "employee", full_name: "Test Cleaner" }] : true }),
+      rpc: async (name: string) => ({ data: name === "staff_directory" ? [{ id: "employee", full_name: "Test Cleaner" }] : name === "timesheet_paid_segments" ? [] : true }),
       from: (table: string) => {
         const query: any = { then: (resolve: (result: unknown) => unknown) => Promise.resolve({ data: table === "time_entries" ? [stored] : [], error: null }).then(resolve) };
         for (const method of ["select", "lt", "gt", "or", "gte", "neq", "eq"]) query[method] = () => query;
