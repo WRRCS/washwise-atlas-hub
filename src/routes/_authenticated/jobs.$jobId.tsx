@@ -40,7 +40,7 @@ import { jobPhotoQueue } from "@/lib/job-photo-queue";
 import { reuseSignedUrls } from "@/lib/photo-url-reuse";
 import { getJobInventory } from "@/lib/property-inventory.functions";
 import { JobInventoryTab, jobInventoryKey } from "@/components/job-inventory-tab";
-import { jobNotesAndAccess, type JobAccessSpecs } from "@/lib/job-notes";
+import { jobNotesAndAccess, type JobAccessSpecs, jobApartment } from "@/lib/job-notes";
 
 
 export const Route = createFileRoute("/_authenticated/jobs/$jobId")({
@@ -217,7 +217,7 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
       {cancelTextDialog}
       <PageHeader
         back={onBack}
-        title={t(job.service?.name ?? "Job")}
+        title={jobApartment(job.notes) ? `${t(job.service?.name ?? "Job")} — ${t("Apt")} ${jobApartment(job.notes)}` : t(job.service?.name ?? "Job")}
         subtitle={`${jobLocation(job).display} · ${format(new Date(job.scheduled_start), "PPp", dateLocaleOpts())}`}
         action={
           <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">

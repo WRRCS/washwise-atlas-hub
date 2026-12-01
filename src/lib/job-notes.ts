@@ -34,3 +34,9 @@ export function jobNotesAndAccess(job: JobNotesSource) {
   const clientNotes = job.client_notes ?? [];
   return { rows, clientNotes, hasAny: rows.length > 0 || clientNotes.length > 0 };
 }
+
+/** The unit typed in New Job's Apartment box is saved as an "Apartment: X" line in job notes. */
+export function jobApartment(notes: string | null | undefined): string | null {
+  const m = notes?.match(/^\s*Apartment:\s*(.+?)\s*$/im);
+  return m ? m[1] : null;
+}

@@ -64,6 +64,7 @@ const UK: Record<string, string> = {
   With: "Разом з",
   Teammate: "Колега",
   "Job notes": "Нотатки до роботи",
+  Apt: "Кв.",
   "Key / access": "Ключі / доступ",
   "Access notes": "Нотатки щодо доступу",
   Pets: "Тварини",
