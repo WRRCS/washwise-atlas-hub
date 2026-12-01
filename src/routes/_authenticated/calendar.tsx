@@ -1587,6 +1587,24 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Field label="Client">
+            <select aria-label="Client" value={clientId} onChange={(e) => { setClientId(e.target.value); setPropertyId(""); setTypeDraft({ key: "", value: "" }); setAddingProp(false); }} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">Select…</option>
+              {clients.map((c: any) => <option key={c.id} value={c.id}>{[c.first_name, c.last_name].filter(Boolean).join(" ")}</option>)}
+            </select>
+          </Field>
+          <Field label="Service">
+            <select value={serviceId} onChange={(e) => onSelectService(e.target.value)} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">Select…</option>
+              {services.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            {serviceOverridden && (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer pt-1">
+                <input type="checkbox" checked={saveDefaults} onChange={(e) => setSaveDefaults(e.target.checked)} className="size-3.5" />
+                Save as this property's defaults
+              </label>
+            )}
+          </Field>
           <Field label="Property">
             {addingProp ? (
               <div className="space-y-2">
@@ -1626,24 +1644,6 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
           <Field label="Property type">
             <PropertyTypeField value={propertyType} saved={!!selectedProperty?.property_type?.trim()} disabled={!propertyId || addingProp || (propertyId !== "__main" && !propsLoaded)}
               onChange={(value) => setTypeDraft({ key: typeKey, value })} />
-          </Field>
-          <Field label="Client">
-            <select aria-label="Client" value={clientId} onChange={(e) => { setClientId(e.target.value); setPropertyId(""); setTypeDraft({ key: "", value: "" }); setAddingProp(false); }} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
-              <option value="">Select…</option>
-              {clients.map((c: any) => <option key={c.id} value={c.id}>{[c.first_name, c.last_name].filter(Boolean).join(" ")}</option>)}
-            </select>
-          </Field>
-          <Field label="Service">
-            <select value={serviceId} onChange={(e) => onSelectService(e.target.value)} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
-              <option value="">Select…</option>
-              {services.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            {serviceOverridden && (
-              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer pt-1">
-                <input type="checkbox" checked={saveDefaults} onChange={(e) => setSaveDefaults(e.target.checked)} className="size-3.5" />
-                Save as this property's defaults
-              </label>
-            )}
           </Field>
           <Field label="Date">
             <Input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} />
