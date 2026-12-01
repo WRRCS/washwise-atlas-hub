@@ -1648,6 +1648,11 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
           <Field label="Date">
             <Input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} />
           </Field>
+          {canSeePricing && (
+            <Field label="Price ($)">
+              <Input type="number" min={0} step="0.01" placeholder="Blank = billed hourly" value={priceStr} onChange={(e) => setPriceStr(e.target.value)} />
+            </Field>
+          )}
           <Field label="Start time">
             <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
           </Field>
@@ -1657,11 +1662,6 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
               {(lengthMin / 60).toFixed(2).replace(/\.00$/, "")} hours
             </p>
           </Field>
-          {canSeePricing && (
-            <Field label="Price ($)">
-              <Input type="number" min={0} step="0.01" placeholder="Blank = billed hourly" value={priceStr} onChange={(e) => setPriceStr(e.target.value)} />
-            </Field>
-          )}
         </div>
 
         <div>
