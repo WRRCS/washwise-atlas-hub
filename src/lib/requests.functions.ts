@@ -400,3 +400,41 @@ export const decideShiftSwap = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+// ---------- Time off history (approved / declined) ----------
+
+export const listDecidedTimeOff = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    if (!(await isOwner(context.supabase))) throw new Error("Forbidden");
+    const { data, error } = await context.supabase
+      .from("time_off_requests")
+      .select(TIME_OFF_COLS)
+      .in("status", ["approved", "denied"])
+      .order("start_date", { ascending: false })
+      .limit(500);
+    if (error) throw new Error(error.message);
+    const ids = [...new Set((data ?? []).map((r) => r.employee_id))];
+    const nameMap = new Map<string, string | null>();
+    if (ids.length) {
+      const { data: profs } = await context.supabase.from("profiles").select("id, full_name").in("id", ids);
+      (profs ?? []).forEach((p) => nameMap.set(p.id, p.full_name));
+    }
+    return (data ?? []).map((r) => ({ ...r, employee_name: nameMap.get(r.employee_id) ?? null })) as TimeOffRow[];
+  });
+
+export const deleteTimeOffRequest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    if (!(await isOwner(context.supabase))) throw new Error("Forbidden");
+    const { data: rows, error } = await context.supabase
+      .from("time_off_requests")
+      .delete()
+      .eq("id", data.id)
+      .in("status", ["approved", "denied"])
+      .select("id");
+    if (error) throw new Error(error.message);
+    if (!rows?.length) throw new Error("Request not found");
+    return { ok: true };
+  });

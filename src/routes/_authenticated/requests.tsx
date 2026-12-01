@@ -15,6 +15,8 @@ import {
   type TimeOffRow,
   listPendingShiftSwaps,
   decideShiftSwap,
+  listDecidedTimeOff,
+  deleteTimeOffRequest,
 } from "@/lib/requests.functions";
 
 export const Route = createFileRoute("/_authenticated/requests")({
@@ -42,6 +44,7 @@ function RequestsPage() {
     onSuccess: () => {
       toast.success("Updated");
       qc.invalidateQueries({ queryKey: ["pending-time-off"] });
+      qc.invalidateQueries({ queryKey: ["decided-time-off"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -74,6 +77,8 @@ function RequestsPage() {
             )}
           </CardContent>
         </Card>
+
+        <TimeOffHistory />
 
         <Card>
           <CardHeader><CardTitle>Shift swaps — pending</CardTitle></CardHeader>
@@ -172,5 +177,61 @@ function TimeOffItem({ r, busy, onDecide }: { r: TimeOffRow; busy: boolean; onDe
         </form>
       )}
     </li>
+  );
+}
+
+function TimeOffHistory() {
+  const qc = useQueryClient();
+  const listFn = useServerFn(listDecidedTimeOff);
+  const delFn = useServerFn(deleteTimeOffRequest);
+  const q = useQuery({ queryKey: ["decided-time-off"], queryFn: () => listFn() });
+  const del = useMutation({
+    mutationFn: (id: string) => delFn({ data: { id } }),
+    onSuccess: () => { toast.success("Request deleted"); qc.invalidateQueries({ queryKey: ["decided-time-off"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const rows = q.data ?? [];
+  return (
+    <Card>
+      <CardHeader><CardTitle>Time off — approved &amp; declined</CardTitle></CardHeader>
+      <CardContent>
+        {q.isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No past decisions yet.</p>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {rows.map((r) => (
+              <li key={r.id} className="py-3 grid grid-cols-[minmax(0,1fr)_auto] gap-4 items-start">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-sm font-medium">
+                    {r.employee_name ?? "Employee"}{" "}
+                    <span className={r.status === "approved" ? "ml-1 rounded px-1.5 py-0.5 text-xs bg-emerald-100 text-emerald-800" : "ml-1 rounded px-1.5 py-0.5 text-xs bg-muted text-muted-foreground"}>
+                      {r.status === "approved" ? "Approved" : "Declined"}
+                    </span>
+                  </p>
+                  <p className="text-sm">{formatDateRange(r.start_date, r.end_date)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Sent {formatReceivedAt(r.created_at)}{r.reviewed_at ? ` · Decided ${formatReceivedAt(r.reviewed_at)}` : ""}
+                  </p>
+                  <p className="text-sm text-muted-foreground mt-1">{r.reason_en ?? r.reason}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={del.isPending}
+                  onClick={() => {
+                    if (window.confirm("Delete this time off request from your records? Any time off already on the schedule stays there until you remove it from the schedule.")) del.mutate(r.id);
+                  }}
+                >
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }
