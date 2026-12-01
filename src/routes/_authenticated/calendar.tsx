@@ -1403,6 +1403,7 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
   const [priceStr, setPriceStr] = useState("");
   const priceCents = Math.round((parseFloat(priceStr) || 0) * 100);
   const [notes, setNotes] = useState("");
+  const [apartment, setApartment] = useState("");
   const [recur, setRecur] = useState<RecurrenceValue>(() => defaultRecurrence(format(date, "yyyy-MM-dd")));
 
   const [saving, setSaving] = useState(false);
@@ -1523,7 +1524,7 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
           scheduled_start: startISO,
           scheduled_end: endISO,
           assigned_employee_ids: assignees,
-          notes: notes || undefined,
+          notes: [apartment.trim() && `Apartment: ${apartment.trim()}`, notes.trim()].filter(Boolean).join("\n") || undefined,
           price_cents: priceCents,
           is_recurring: recur.mode === "recurring",
           save_property_defaults: saveDefaults,
@@ -1542,6 +1543,7 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
         setPropertyId(""); setTypeDraft({ key: "", value: "" });
         setServiceId(""); setSaveDefaults(false);
         setNotes("");
+        setApartment("");
         setPriceStr("");
         setStartTime("10:00");
         setEndTime("12:00");
@@ -1641,6 +1643,9 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
               </select>
             )}
           </Field>
+          <Field label="Apartment">
+            <Input aria-label="Apartment" value={apartment} onChange={(e) => setApartment(e.target.value)} placeholder="Unit # (e.g. K-102)" />
+          </Field>
           <Field label="Property type">
             <PropertyTypeField value={propertyType} saved={!!selectedProperty?.property_type?.trim()} disabled={!propertyId || addingProp || (propertyId !== "__main" && !propsLoaded)}
               onChange={(value) => setTypeDraft({ key: typeKey, value })} />
@@ -1649,9 +1654,9 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
             <Input type="date" value={dateStr} onChange={(e) => setDateStr(e.target.value)} />
           </Field>
           {canSeePricing && (
-            <Field label="Price ($)">
+            <div className="md:col-span-2 md:w-1/2 md:pr-2"><Field label="Price ($)">
               <Input type="number" min={0} step="0.01" placeholder="Blank = billed hourly" value={priceStr} onChange={(e) => setPriceStr(e.target.value)} />
-            </Field>
+            </Field></div>
           )}
           <Field label="Start time">
             <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
