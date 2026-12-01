@@ -1397,9 +1397,9 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
   const [serviceId, setServiceId] = useState("");
   const [saveDefaults, setSaveDefaults] = useState(false);
   const [assignees, setAssignees] = useState<string[]>(employeeId ? [employeeId] : []);
-  const [startTime, setStartTime] = useState("09:00");
+  const [startTime, setStartTime] = useState("10:00");
   const [dateStr, setDateStr] = useState(format(date, "yyyy-MM-dd"));
-  const [endTime, setEndTime] = useState("11:00");
+  const [endTime, setEndTime] = useState("12:00");
   const [priceStr, setPriceStr] = useState("");
   const priceCents = Math.round((parseFloat(priceStr) || 0) * 100);
   const [notes, setNotes] = useState("");
@@ -1543,8 +1543,8 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
         setServiceId(""); setSaveDefaults(false);
         setNotes("");
         setPriceStr("");
-        setStartTime(endTime);
-        setEndTime(addMinutesToTime(endTime, 120));
+        setStartTime("10:00");
+        setEndTime("12:00");
         setRecur(defaultRecurrence(dateStr));
       } else {
         onSaved?.(effDate);
