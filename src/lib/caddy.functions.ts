@@ -290,3 +290,24 @@ export const deleteCaddyTemplateItem = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+// Employee presses "Send supplies update": email the office the items at 1/4 or OUT.
+export const sendCaddyUpdate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const [{ data: prof }, { data: items, error }] = await Promise.all([
+      context.supabase.from("profiles").select("full_name").eq("id", context.userId).maybeSingle(),
+      context.supabase.from("employee_caddy_items").select("name,level_pct").eq("employee_id", context.userId),
+    ]);
+    if (error) throw new Error(error.message);
+    const { caddyLowItems } = await import("./caddy-report");
+    const lowItems = caddyLowItems(((items ?? []) as any[]).map((r) => ({ name: r.name, level_pct: r.level_pct == null ? 100 : Number(r.level_pct) })));
+    const now = new Date();
+    const updatedAt = now.toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const { sendTemplateEmail } = await import("./email-templates/send-email");
+    const res = await sendTemplateEmail("caddy-update", "info@washrinserepeatcleaning.com", {
+      templateData: { employeeName: (prof as any)?.full_name || "Employee", updatedAt, lowItems },
+      idempotencyKey: `caddy-update-${context.userId}-${Math.floor(now.getTime() / 60000)}`,
+    });
+    return { sent: (res as any)?.sent !== false, lowCount: lowItems.length };
+  });

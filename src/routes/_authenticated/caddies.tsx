@@ -14,7 +14,7 @@ import {
 import { Minus, Plus, Trash2, PackagePlus, Pencil, ChevronDown, ChevronRight } from "lucide-react";
 import { toggleCaddyEmployee, uniqueCaddyEmployees } from "@/lib/caddy-expansion";
 import {
-  getCaddyOverview, saveCaddyItem, setCaddyLevel, deleteCaddyItem,
+  getCaddyOverview, saveCaddyItem, setCaddyLevel, deleteCaddyItem, sendCaddyUpdate,
   stockCaddyFromTemplate, saveCaddyTemplateItem, deleteCaddyTemplateItem,
   type CaddyItem, type CaddyEmployee, type CaddyTemplateItem,
 } from "@/lib/caddy.functions";
@@ -55,6 +55,14 @@ function CaddiesPage() {
   const setLevel = useServerFn(setCaddyLevel);
   const delItem = useServerFn(deleteCaddyItem);
   const stock = useServerFn(stockCaddyFromTemplate);
+  const sendUpdate = useServerFn(sendCaddyUpdate);
+  const [sending, setSending] = useState(false);
+  const onSendUpdate = async () => {
+    setSending(true);
+    try { await sendUpdate(); toast.success(t("Supplies update sent to the office")); }
+    catch (e) { toast.error(e instanceof Error ? e.message : t("Failed")); }
+    finally { setSending(false); }
+  };
   const t = useT();
 
   const [addFor, setAddFor] = useState<CaddyEmployee | null>(null);
@@ -158,6 +166,11 @@ function CaddiesPage() {
                 <Button variant="outline" size="sm" onClick={() => setAddFor(emp)}>
                   <Plus className="size-4 mr-1.5" />{t("Add item")}
                 </Button>
+                {emp.id === data.myId && emp.items.length > 0 && (
+                  <Button size="sm" onClick={onSendUpdate} disabled={sending}>
+                    {sending ? t("Sending…") : t("Send supplies update")}
+                  </Button>
+                )}
               </div>
             {emp.items.length === 0 ? (
               <div className="px-4 py-8 text-center text-muted-foreground text-sm">

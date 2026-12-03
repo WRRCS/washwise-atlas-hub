@@ -185,6 +185,8 @@ const UK: Record<string, string> = {
   "Add any before, after or damage photos, then tap Leaving.": "Додайте фото «до», «після» або пошкоджень, потім натисніть «Виїжджаю».",
   "Add caddy item": "Додати предмет у кошик",
   "Add item": "Додати предмет",
+  "Send supplies update": "Надіслати звіт про запаси",
+  "Supplies update sent to the office": "Звіт про запаси надіслано в офіс",
   "Add team member": "Додати члена команди",
   "Add to Home Screen": "На початковий екран",
   "Added {n} standard item": "Додано {n} стандартний предмет",
