@@ -307,7 +307,7 @@ export const sendCaddyUpdate = createServerFn({ method: "POST" })
     const { sendTemplateEmail } = await import("./email-templates/send-email");
     const res = await sendTemplateEmail("caddy-update", "info@washrinserepeatcleaning.com", {
       templateData: { employeeName: (prof as any)?.full_name || "Employee", updatedAt, lowItems },
-      idempotencyKey: `caddy-update-${context.userId}-${Math.floor(now.getTime() / 60000)}`,
+      idempotencyKey: `caddy-update-${context.userId}-${crypto.randomUUID()}`,
     });
     return { sent: (res as any)?.sent !== false, lowCount: lowItems.length };
   });
