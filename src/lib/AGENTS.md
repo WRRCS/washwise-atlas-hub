@@ -1,6 +1,7 @@
 # src/lib notes
 
 - Independent drive edits use admin_correct_drive exclusions, never modify punches/visits; timesheet_paid_segments is the shared adjusted paid-time source for day/week, reports and payroll, so recalculation cannot recreate excluded gaps or double count lunch.
+- Drive = a visit's left_at to the same cleaner's next arrived_at on the same LA date; clock time outside visits/drives counts as other only on the clock's start day, so a clock left open overnight never becomes paid drive hours (it stays flagged as a multi-day/open record).
 
 - Public /pay links need the invoice's pay_token (?k=); build them only with invoicePayUrl(origin, id, token), so an invoice id alone never reveals details.
 - Cleaners can write jobs only to move status forward and stamp actual_start/actual_end at the current time (guard_employee_job_billing allowlist); add any new cleaner-side job write as a checked SECURITY DEFINER RPC, so cleaning details stay manager-only.
