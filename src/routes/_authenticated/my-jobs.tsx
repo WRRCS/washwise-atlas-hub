@@ -3,7 +3,7 @@ import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { EmployeeReminderBanner } from "@/components/employee-reminder-banner";
 import { clockTotals } from "@/lib/clock-totals";
 import { jobLocation } from "@/lib/job-location";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -490,6 +490,16 @@ function TodayView() {
                       >
                         <BookOpen className="size-3.5" /> {t("View SOP")}
                       </button>
+                      {(j.status === "scheduled" || j.status === "in_progress") && (
+                        <Link
+                          to="/jobs/$jobId"
+                          params={{ jobId: j.id }}
+                          hash="camera"
+                          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-brand text-brand-foreground text-sm font-semibold px-3 py-3"
+                        >
+                          <Camera className="size-4" /> {t("Take job photos")}
+                        </Link>
+                      )}
                     </div>
                     <div className="shrink-0 flex flex-col items-end gap-2">
                       {j.on_site ? (

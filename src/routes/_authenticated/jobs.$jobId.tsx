@@ -2,6 +2,7 @@ import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { cancelTextNote } from "@/lib/cancel-text";
 import { useAskCancelText } from "@/components/cancel-text-ask";
 import { LocalPhotoThumb } from "@/components/local-photo-thumb";
+import { ContinuousCamera } from "@/components/continuous-camera";
 import { closeJobs } from "@/lib/jobs.functions";
 import { jobLocation } from "@/lib/job-location";
 import { JobLocationEditor } from "@/components/job-location-editor";
@@ -125,7 +126,11 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
   const qc = useQueryClient();
   const [sopOpen, setSopOpen] = useState(false);
   const [detailTab, setDetailTab] = useState("sop");
-  useEffect(() => { if (window.location.hash === "#photos") setDetailTab("photos"); }, [jobId]);
+  const [cameraRequest, setCameraRequest] = useState(0);
+  useEffect(() => {
+    if (window.location.hash === "#photos") setDetailTab("photos");
+    if (window.location.hash === "#camera") { setDetailTab("photos"); setCameraRequest((n) => n + 1); history.replaceState(null, "", "#photos"); }
+  }, [jobId]);
   useEffect(() => { if(window.location.hash === "#clock-actions") requestAnimationFrame(()=>document.getElementById("clock-actions")?.scrollIntoView({block:"center"})); }, [jobId]);
   const fetchJob = useServerFn(getJob);
   const toggle = useServerFn(toggleSopItem);
@@ -307,6 +312,11 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
               <TabsTrigger value="photos" className="rounded-lg border-2 border-success/40 bg-success/10 text-success font-semibold px-3 py-2 data-[state=active]:bg-success data-[state=active]:text-primary-foreground">{t("Photos")}</TabsTrigger>
               <TabsTrigger value="gps" className="rounded-lg border-2 border-warning/40 bg-warning/10 text-warning font-semibold px-3 py-2 data-[state=active]:bg-warning data-[state=active]:text-primary-foreground">{t("Location")}</TabsTrigger>
             </TabsList>
+            {!isReviewer && job.status !== "canceled" && (
+              <Button type="button" onClick={() => { setDetailTab("photos"); setCameraRequest((n) => n + 1); }} className="mt-3 w-full h-12 text-base font-semibold">
+                <Camera className="size-5 mr-2" /> {t("Take job photos")}
+              </Button>
+            )}
             <TabsContent value="sop" className="mt-4">
               {cleanerTabs ? (
                 <div className="space-y-5">
@@ -418,7 +428,7 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
                   </section>
                 </div>
               ) : (
-                <PhotosTab key={`${jobId}-combined`} jobId={jobId} allCleaners={isReviewer} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
+                <PhotosTab key={`${jobId}-combined`} jobId={jobId} allCleaners={isReviewer} cameraRequest={cameraRequest} onCameraConsumed={() => setCameraRequest(0)} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
               )}
             </TabsContent>
             <TabsContent value="gps" className="mt-4">
@@ -568,7 +578,7 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
   );
 }
 
-function PhotosTab(props: { jobId: string; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean }) {
+function PhotosTab(props: { jobId: string; cameraRequest?: number; onCameraConsumed?: () => void; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean }) {
   const [viewerId, setViewerId] = useState<string | null>(null);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => setViewerId(session?.user.id ?? null));
@@ -578,7 +588,7 @@ function PhotosTab(props: { jobId: string; employeeId?: string; cleanerName?: st
   return <ScopedPhotosTab key={`${viewerId}-${props.jobId}-${props.employeeId ?? (props.allCleaners ? "combined" : "own")}`} {...props} viewerId={viewerId} />;
 }
 
-function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, exportContext, allCleaners = false }: { jobId: string; viewerId: string; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean }) {
+function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, exportContext, allCleaners = false, cameraRequest = 0, onCameraConsumed }: { jobId: string; cameraRequest?: number; onCameraConsumed?: () => void; viewerId: string; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean }) {
   const qc = useQueryClient();
   const listFn = useServerFn(listJobPhotos);
   const delFn = useServerFn(deleteJobPhoto);
@@ -614,6 +624,35 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
     queue.add(Array.from(files).filter(f => !f.type || f.type.startsWith("image/")).map(file => ({
       id: crypto.randomUUID(), file, previewUrl: URL.createObjectURL(file), meta: { photo_type: photoType, taken_at: takenAt },
     })));
+  };
+  // Continuous camera: one open camera, every shutter tap queues one photo.
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [sessionIds, setSessionIds] = useState<string[]>([]);
+  useEffect(() => { if (cameraRequest > 0 && !readOnly) { setSessionIds([]); setCameraOpen(true); onCameraConsumed?.(); } }, [cameraRequest, readOnly, onCameraConsumed]);
+  const captureOne = (file: File, type: PhotoType) => {
+    const id = crypto.randomUUID();
+    queue.add([{ id, file, previewUrl: null, meta: { photo_type: type, taken_at: new Date().toISOString() } }]);
+    setSessionIds((ids) => [...ids, id]);
+  };
+  const undoLast = async () => {
+    const id = sessionIds[sessionIds.length - 1];
+    if (!id) return;
+    setSessionIds((ids) => ids.slice(0, -1));
+    // Wait for an in-flight upload to finish, then remove it wherever it ended up.
+    for (let i = 0; i < 120; i++) {
+      const it = queue.getItems().find((x) => x.id === id);
+      if (!it) return;
+      if (it.status === "uploading") { await new Promise((r) => setTimeout(r, 500)); continue; }
+      if (it.status === "saved" && it.savedId) {
+        try { await delFn({ data: { id: it.savedId } }); } catch { toast.error(t("Failed")); return; }
+        queue.pruneSaved(new Set([it.savedId]));
+        void qc.invalidateQueries({ queryKey: ["job-photos", jobId] });
+      } else {
+        queue.remove(id);
+      }
+      toast.success(t("Photo removed"));
+      return;
+    }
   };
   const uploadingCount = queued.filter(i => i.status === "waiting" || i.status === "uploading").length;
   useEffect(() => {
@@ -696,11 +735,29 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
           </button>
         ))}
       </div>
+      {cameraOpen && (
+        <ContinuousCamera
+          initialType={photoType}
+          count={sessionIds.length}
+          canUndo={sessionIds.length > 0}
+          onCapture={captureOne}
+          onUndo={() => void undoLast()}
+          onDone={(type) => { setPhotoType(type); setCameraOpen(false); }}
+          onFallback={() => { setCameraOpen(false); cameraRef.current?.click(); }}
+        />
+      )}
+      <button
+        type="button"
+        onClick={() => { setSessionIds([]); setCameraOpen(true); }}
+        className="mb-2 w-full inline-flex items-center justify-center gap-2 bg-brand text-brand-foreground text-base font-semibold rounded-lg px-3 py-3.5 hover:opacity-90"
+      >
+        <Camera className="size-5" /> {t("Take job photos")}
+      </button>
       <div className="flex gap-2">
         <button
           type="button"
           onClick={() => cameraRef.current?.click()}
-          className="flex-1 inline-flex items-center justify-center gap-2 bg-brand text-brand-foreground text-sm font-medium rounded-lg px-3 py-2.5 hover:opacity-90"
+          className="flex-1 inline-flex items-center justify-center gap-2 border border-border text-sm font-medium rounded-lg px-3 py-2.5 hover:bg-clay-100"
         >
           <Camera className="size-4" /> {t("Take photo")}
         </button>
