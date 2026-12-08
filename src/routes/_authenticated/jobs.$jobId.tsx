@@ -121,7 +121,7 @@ function VisitButtons({ jobId }: { jobId: string }) {
 }
 
 /** Job detail body — also shown in a pop-up on the schedule. */
-export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; employeeId?: string; onBack?: () => void }) {
+export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = false }: { jobId: string; employeeId?: string; onBack?: () => void; scheduleClockOut?: boolean }) {
   const [combinedPhotos, setCombinedPhotos] = useState(false);
   const qc = useQueryClient();
   const [sopOpen, setSopOpen] = useState(false);
@@ -252,6 +252,12 @@ export function JobDetailView({ jobId, employeeId, onBack }: { jobId: string; em
           </div>
         }
       />
+
+      {scheduleClockOut && perms && !perms.isOwnerOrManager && job.status === "completed" && (
+        <div className="mx-auto w-full max-w-4xl px-6 pt-6 md:px-8">
+          <EmployeeClockControls endOfDayOnly />
+        </div>
+      )}
 
       {/* Notes & access sit straight under the title/address so the cleaner sees the unit before anything else. */}
       {(() => {

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
+import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { SendClientScheduleButton } from "@/components/send-client-schedule-dialog";
 import { listJobs, createJob, checkConflicts, moveJob, publishSchedule, listUnavailability, deleteJob, duplicateJobToEmployee, closeJobs, setCleanerHours, moveCleanerToDay, changeJobClient, updateJobAssignees, type CleanerHoursResult } from "@/lib/jobs.functions";
 import { shiftByDaysKeepTime, daysBetweenKeys } from "@/lib/schedule-publish";
@@ -691,6 +692,12 @@ function SchedulePage() {
         }
       />
 
+      {headerPerms && !headerPerms.isOwnerOrManager && !openJob && (
+        <div className="px-4 pt-4 md:px-6">
+          <EmployeeClockControls endOfDayOnly />
+        </div>
+      )}
+
       {!canManageSchedule && headerPerms && !jobsFetching && jobs.length === 0 && addDays(anchor, 7).getTime() > Date.now() && (
         <div className="mx-4 md:mx-6 mt-4 rounded-md border border-border/60 bg-clay-50 px-3 py-2 text-sm text-muted-foreground">
           {tr("This week's schedule hasn't been published yet.")}
@@ -1363,6 +1370,7 @@ function SchedulePage() {
               key={`${openJob.jobId}-${openJob.employeeId ?? "combined"}`}
               jobId={openJob.jobId}
               employeeId={openJob.employeeId}
+              scheduleClockOut={!headerPerms?.isOwnerOrManager}
               onBack={() => {
                 setOpenJob(null);
                 qc.invalidateQueries();
