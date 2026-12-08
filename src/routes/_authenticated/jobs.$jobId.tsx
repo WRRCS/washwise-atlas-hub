@@ -748,27 +748,11 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
       )}
       <button
         type="button"
-        onClick={() => { setSessionIds([]); setCameraOpen(true); }}
-        className="mb-2 w-full inline-flex items-center justify-center gap-2 bg-brand text-brand-foreground text-base font-semibold rounded-lg px-3 py-3.5 hover:opacity-90"
+        onClick={() => galleryRef.current?.click()}
+        className="w-full inline-flex items-center justify-center gap-2 border border-border text-sm font-medium rounded-lg px-3 py-2.5 hover:bg-clay-100"
       >
-        <Camera className="size-5" /> {t("Take job photos")}
+        <ImagePlus className="size-4" /> {t("From gallery")}
       </button>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => cameraRef.current?.click()}
-          className="flex-1 inline-flex items-center justify-center gap-2 border border-border text-sm font-medium rounded-lg px-3 py-2.5 hover:bg-clay-100"
-        >
-          <Camera className="size-4" /> {t("Take photo")}
-        </button>
-        <button
-          type="button"
-          onClick={() => galleryRef.current?.click()}
-          className="flex-1 inline-flex items-center justify-center gap-2 border border-border text-sm font-medium rounded-lg px-3 py-2.5 hover:bg-clay-100"
-        >
-          <ImagePlus className="size-4" /> {t("From gallery")}
-        </button>
-      </div>
       {uploadingCount > 0 && (
         <p className="mt-2 text-xs text-muted-foreground" role="status">
           {!online
