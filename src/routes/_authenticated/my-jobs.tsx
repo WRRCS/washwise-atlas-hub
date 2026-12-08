@@ -209,13 +209,13 @@ function UpNextHero({
           )}
           <TeamOnJob teammates={job.teammates} />
         </div>
-        <div className="shrink-0 flex flex-col items-stretch md:items-end gap-2 min-w-[180px]">
+        <div className="shrink-0 flex flex-col items-stretch md:items-end gap-4 min-w-[180px]">
           {isOpen ? (
             <button
               onClick={onClockOut}
-              className="inline-flex items-center justify-center gap-2 bg-orange-600 text-white text-base font-semibold rounded-xl px-5 py-3.5 hover:opacity-90 shadow-sm"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 bg-orange-600 text-white text-base font-semibold rounded-xl px-5 py-3.5 hover:opacity-90 shadow-sm"
             >
-              <Square className="size-5" /> {t("Leaving")}
+              <Square className="size-5" /> {t("Leaving — start drive time")}
             </button>
           ) : clockedIn ? (
             <button
@@ -224,7 +224,7 @@ function UpNextHero({
               aria-busy={!!pendingLabel}
               className="inline-flex items-center justify-center gap-2 bg-brand text-brand-foreground text-base font-semibold rounded-xl px-5 py-3.5 hover:opacity-90 active:scale-[0.98] transition-transform shadow-sm disabled:opacity-60"
             >
-              <Play className="size-5" /> {pendingLabel ?? t("Arrived")}
+              <Play className="size-5" /> {pendingLabel ?? t("Arrived — start this job")}
             </button>
           ) : (
             <button
@@ -234,16 +234,6 @@ function UpNextHero({
               className="inline-flex items-center justify-center gap-2 bg-brand text-brand-foreground text-base font-semibold rounded-xl px-5 py-3.5 hover:opacity-90 active:scale-[0.98] transition-transform shadow-sm disabled:opacity-60"
             >
               <Clock className="size-5" /> {pendingLabel ?? t("Clock in")}
-            </button>
-          )}
-          {clockedIn && (
-            <button
-              onClick={onClockOutDay}
-              disabled={clockOutBusy}
-              aria-busy={clockOutBusy}
-              className="inline-flex items-center justify-center gap-2 border border-destructive text-destructive text-sm font-semibold rounded-xl px-5 py-2.5 hover:bg-destructive/5 disabled:opacity-60"
-            >
-              {clockOutBusy ? t("Saving…") : t("Clock out for the day")}
             </button>
           )}
           <button

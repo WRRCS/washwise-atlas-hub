@@ -93,29 +93,28 @@ function VisitButtons({ jobId }: { jobId: string }) {
   if (!shift) {
     return (
       <button disabled={busy} onClick={() => run(() => dayInFn({ data: { job_id: jobId, gps: null } }), tr("Clocked in"))}
-        className="text-sm font-medium bg-brand text-brand-foreground rounded-lg px-3 py-2 hover:opacity-90 disabled:opacity-50">
-        {tr("Clock in")}
+        className="min-h-[52px] w-full text-base font-semibold bg-brand text-brand-foreground rounded-xl px-4 py-3 hover:opacity-90 disabled:opacity-50">
+        {tr("Clock in for the day")}
       </button>
     );
   }
   return (
-    <div className="flex flex-wrap gap-2">
-      <EmployeeClockControls />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
+      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Job actions")}</h3>
       {onSite ? (
         <button disabled={busy} onClick={() => run(async () => { await leaveFn({ data: { visit_id: visit!.id } }); await setStatus({ data: { id: jobId, status: "completed" } }); }, tr("Left job — drive time is counting"))}
-          className="text-sm font-medium bg-accent text-accent-foreground rounded-lg px-3 py-2 hover:opacity-90 disabled:opacity-50">
-          {tr("Leaving")} ({tr("here since")} {t(visit!.arrived_at)})
+          className="min-h-[52px] w-full text-base font-semibold bg-accent text-accent-foreground rounded-xl px-4 py-3 hover:opacity-90 disabled:opacity-50">
+          {tr("Leaving — start drive time")} ({tr("here since")} {t(visit!.arrived_at)})
         </button>
       ) : (
         <button disabled={busy} onClick={() => run(() => arriveFn({ data: { job_id: jobId } }), tr("Arrival time saved"))}
-          className="text-sm font-medium border border-brand text-brand rounded-lg px-3 py-2 hover:bg-brand/5 disabled:opacity-50">
-          {visit?.left_at ? `${tr("Arrived again")} (${tr("left")} ${t(visit.left_at)})` : tr("Arrived")}
+          className="min-h-[52px] w-full text-base font-semibold border border-brand text-brand rounded-xl px-4 py-3 hover:bg-brand/5 disabled:opacity-50">
+          {visit?.left_at ? `${tr("Arrived again")} (${tr("left")} ${t(visit.left_at)})` : tr("Arrived — start this job")}
         </button>
       )}
-      <button disabled={busy} onClick={() => { if (confirm(tr("Clock out for the day?"))) run(() => dayOutFn({ data: { gps: null } }), tr("Clocked out")); }}
-        className="text-sm font-medium border border-destructive text-destructive rounded-lg px-3 py-2 hover:bg-destructive/5 disabled:opacity-50">
-        {tr("Clock out for the day")}
-      </button>
+      </div>
+      <EmployeeClockControls />
     </div>
   );
 }
