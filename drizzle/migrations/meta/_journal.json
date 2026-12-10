@@ -561,6 +561,13 @@
       "when": 1796687370542,
       "tag": "0079_plan_limits_signed_in_only",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796871991957,
+      "tag": "0080_plan_limits_owner_manager_only",
+      "breakpoints": true
     }
   ]
 }
