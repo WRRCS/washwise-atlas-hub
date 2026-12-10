@@ -63,7 +63,8 @@ function JobsPage() {
         }
       />
       <div className="max-w-6xl mx-auto w-full px-6 md:px-8 py-4">
-        <div className="flex gap-2 md:gap-3">
+        <div className="flex items-center gap-2 md:gap-3">
+          <button type="button" aria-label="Previous week" onClick={() => setSelectedDay(startOfDay(addDays(selectedDay, -7)))} className="shrink-0 h-10 w-10 rounded-lg border border-border/60 text-lg hover:bg-clay-100">‹</button>
           {week.map((d) => {
             const active = isSameDay(d, selectedDay);
             return (
@@ -79,6 +80,7 @@ function JobsPage() {
               </button>
             );
           })}
+          <button type="button" aria-label="Next week" onClick={() => setSelectedDay(startOfDay(addDays(selectedDay, 7)))} className="shrink-0 h-10 w-10 rounded-lg border border-border/60 text-lg hover:bg-clay-100">›</button>
         </div>
       </div>
 
