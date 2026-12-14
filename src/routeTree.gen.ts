@@ -80,6 +80,7 @@ import { Route as AuthenticatedSuperAdminTenantsTenantIdRouteImport } from './ro
 import { Route as ApiPublicHooksExtendRecurringRouteImport } from './routes/api/public/hooks/extend-recurring'
 import { Route as ApiPublicHooksProcessPushRouteImport } from './routes/api/public/hooks/process-push'
 import { Route as ApiPublicHooksStuckPhotosRouteImport } from './routes/api/public/hooks/stuck-photos'
+import { Route as ApiPublicHooksSystemClockOutRouteImport } from './routes/api/public/hooks/system-clock-out'
 import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
@@ -478,6 +479,12 @@ const ApiPublicHooksStuckPhotosRoute =
     path: '/api/public/hooks/stuck-photos',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksSystemClockOutRoute =
+  ApiPublicHooksSystemClockOutRouteImport.update({
+    id: '/api/public/hooks/system-clock-out',
+    path: '/api/public/hooks/system-clock-out',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicPaymentsWebhookRoute =
   ApiPublicPaymentsWebhookRouteImport.update({
     id: '/api/public/payments/webhook',
@@ -614,6 +621,7 @@ export interface FileRoutesByFullPath {
   '/api/public/hooks/extend-recurring': typeof ApiPublicHooksExtendRecurringRoute
   '/api/public/hooks/process-push': typeof ApiPublicHooksProcessPushRoute
   '/api/public/hooks/stuck-photos': typeof ApiPublicHooksStuckPhotosRoute
+  '/api/public/hooks/system-clock-out': typeof ApiPublicHooksSystemClockOutRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
@@ -695,6 +703,7 @@ export interface FileRoutesByTo {
   '/api/public/hooks/extend-recurring': typeof ApiPublicHooksExtendRecurringRoute
   '/api/public/hooks/process-push': typeof ApiPublicHooksProcessPushRoute
   '/api/public/hooks/stuck-photos': typeof ApiPublicHooksStuckPhotosRoute
+  '/api/public/hooks/system-clock-out': typeof ApiPublicHooksSystemClockOutRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
@@ -780,6 +789,7 @@ export interface FileRoutesById {
   '/api/public/hooks/extend-recurring': typeof ApiPublicHooksExtendRecurringRoute
   '/api/public/hooks/process-push': typeof ApiPublicHooksProcessPushRoute
   '/api/public/hooks/stuck-photos': typeof ApiPublicHooksStuckPhotosRoute
+  '/api/public/hooks/system-clock-out': typeof ApiPublicHooksSystemClockOutRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
@@ -865,6 +875,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/extend-recurring'
     | '/api/public/hooks/process-push'
     | '/api/public/hooks/stuck-photos'
+    | '/api/public/hooks/system-clock-out'
     | '/api/public/payments/webhook'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
@@ -946,6 +957,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/extend-recurring'
     | '/api/public/hooks/process-push'
     | '/api/public/hooks/stuck-photos'
+    | '/api/public/hooks/system-clock-out'
     | '/api/public/payments/webhook'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
@@ -1030,6 +1042,7 @@ export interface FileRouteTypes {
     | '/api/public/hooks/extend-recurring'
     | '/api/public/hooks/process-push'
     | '/api/public/hooks/stuck-photos'
+    | '/api/public/hooks/system-clock-out'
     | '/api/public/payments/webhook'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
@@ -1061,6 +1074,7 @@ export interface RootRouteChildren {
   ApiPublicHooksExtendRecurringRoute: typeof ApiPublicHooksExtendRecurringRoute
   ApiPublicHooksProcessPushRoute: typeof ApiPublicHooksProcessPushRoute
   ApiPublicHooksStuckPhotosRoute: typeof ApiPublicHooksStuckPhotosRoute
+  ApiPublicHooksSystemClockOutRoute: typeof ApiPublicHooksSystemClockOutRoute
   ApiPublicPaymentsWebhookRoute: typeof ApiPublicPaymentsWebhookRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
@@ -1573,6 +1587,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksStuckPhotosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/hooks/system-clock-out': {
+      id: '/api/public/hooks/system-clock-out'
+      path: '/api/public/hooks/system-clock-out'
+      fullPath: '/api/public/hooks/system-clock-out'
+      preLoaderRoute: typeof ApiPublicHooksSystemClockOutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/payments/webhook': {
       id: '/api/public/payments/webhook'
       path: '/api/public/payments/webhook'
@@ -1835,6 +1856,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicHooksExtendRecurringRoute: ApiPublicHooksExtendRecurringRoute,
   ApiPublicHooksProcessPushRoute: ApiPublicHooksProcessPushRoute,
   ApiPublicHooksStuckPhotosRoute: ApiPublicHooksStuckPhotosRoute,
+  ApiPublicHooksSystemClockOutRoute: ApiPublicHooksSystemClockOutRoute,
   ApiPublicPaymentsWebhookRoute: ApiPublicPaymentsWebhookRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,

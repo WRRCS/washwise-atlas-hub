@@ -5172,6 +5172,10 @@ export type Database = {
           name: string
         }[]
       }
+      system_auto_clock_out: {
+        Args: { _day_end: string; _day_start: string; _tenant: string }
+        Returns: Json
+      }
       timesheet_paid_segments: {
         Args: { _apply?: boolean; _from: string; _to: string }
         Returns: {
