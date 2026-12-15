@@ -1,5 +1,10 @@
 # Roadmap
 
+## Direct photo transfer to Turno
+- [x] Inspect existing integration, configured access, linked jobs and official External API v2 documentation: current integration is inbound reservation-only, no Turno API credentials configured, zero Turno-linked jobs; published documentation exposes image reads but no individual-photo upload endpoint.
+- [ ] Implement direct admin-only selected-photo transfer with durable progress and duplicate-safe retries — blocked pending Turno's documented upload endpoint, account authorization, completed-turnover/checklist rules, and reliable project/property identifiers. Do not substitute downloads, ZIPs or gallery links.
+- [ ] Verify 50–75 individual images on an authorized test turnover, partial failure/retry and unchanged status — blocked on the same Turno access and a designated test turnover.
+
 - [x] Masha Nov 30 clock-out denied: active confirmed account had no user_roles row. Restored employee role only; atomic clock-out/visit closure verified under her identity in a rolled-back regression, and phone-sized signed-in My Jobs shows the original open clock and controls. No hours altered or messages sent; shared production data fix is live immediately.
 
 - [x] Fix "Apply to employees" reminder-settings save error (no unique match). Verified upsert twice.
