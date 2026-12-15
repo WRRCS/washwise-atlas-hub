@@ -112,12 +112,16 @@ export const toggleTenantActive = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ tenantId: z.string().uuid(), active: z.boolean() }).parse(d))
   .handler(async ({ data, context }) => {
     await assertSuperAdmin(context.supabase, context.userId);
-    const { error } = await context.supabase.rpc("log_platform_action", {
-      _action: data.active ? "activate_tenant" : "suspend_tenant",
-      _tenant: data.tenantId,
-      _entity_type: "tenant",
-      _entity_id: data.tenantId,
-      _metadata: { active: data.active },
+    // log_platform_action has no role check of its own and is not callable by signed-in users,
+    // so the verified super admin's entry is written with the server-side client.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("platform_audit_log").insert({
+      actor_id: context.userId,
+      action: data.active ? "activate_tenant" : "suspend_tenant",
+      target_tenant_id: data.tenantId,
+      target_entity_type: "tenant",
+      target_entity_id: data.tenantId,
+      metadata: { active: data.active },
     });
     if (error) throw new Error(error.message);
     return { ok: true };

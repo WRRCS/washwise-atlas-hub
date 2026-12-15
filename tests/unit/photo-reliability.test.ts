@@ -1,4 +1,4 @@
-import { validCapturedImage,capturedPhotoIdentityMatches } from '../../src/lib/photo-capture-validation';
+import { validCapturedImage,validateCapturedPhoto,capturedPhotoIdentityMatches } from '../../src/lib/photo-capture-validation';
 import { describe,it,expect,vi } from 'vitest';
 import { UploadQueue,photoRetryDelay,photoUploadQueue,disposeAllPhotoQueues,getPhotoQueues } from '../../src/lib/photo-upload-queue';
 import { reuseSignedUrls } from '../../src/lib/photo-url-reuse';
@@ -34,5 +34,12 @@ describe('admin photo review rules',()=>{
  });
  it('new images require manual Turno review without clearing the previous confirmation',()=>{
   expect(turnoNeedsReview(null,[],['one'])).toBe(true);expect(turnoNeedsReview('confirmed',['one'],['one'])).toBe(false);expect(turnoNeedsReview('confirmed',['one'],['one','two'])).toBe(true);
+ });
+ it('sends photos the browser cannot open (e.g. HEIC) instead of failing them for good',async()=>{
+  const g=globalThis as any;const had='document' in g;const prev=g.document;
+  g.document={createElement:()=>{throw new Error('must not decode');}};
+  try{await expect(validateCapturedPhoto(new Blob(['not-decodable'],{type:'image/heic'}))).resolves.toBeUndefined();
+   await expect(validateCapturedPhoto(new Blob([],{type:'image/heic'}))).rejects.toMatchObject({permanent:true});}
+  finally{if(had)g.document=prev;else delete g.document;}
  });
 });

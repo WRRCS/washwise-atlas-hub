@@ -596,6 +596,20 @@
       "when": 1797319850723,
       "tag": "0084_snapshot_photo_capture_property",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1797376863943,
+      "tag": "0085_restore_super_admin_lookup_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797376915795,
+      "tag": "0086_restore_owner_gps_purge_access",
+      "breakpoints": true
     }
   ]
 }
