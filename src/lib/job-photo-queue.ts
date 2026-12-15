@@ -6,10 +6,12 @@
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { translateNow as t } from "@/lib/i18n";
-import { validateCapturedPhoto } from "@/lib/photo-capture-validation";
+import { StorageClient } from "@supabase/storage-js";
+import { photoNeedsOfficeReview, validateCapturedPhoto } from "@/lib/photo-capture-validation";
+import { stallGuardedFetch, UploadStalledError, withTimeout } from "@/lib/photo-transfer";
 import { compressPhotoForUpload } from "@/lib/photo-compress";
 import { photoUploadQueue, withPhotoUploadSlot, type UploadQueue } from "@/lib/photo-upload-queue";
-import { deleteOutboxItems, outboxScope, saveOutboxItem } from "@/lib/photo-outbox";
+import { deleteOutboxItems, loadOutboxItem, outboxScope, saveOutboxItem } from "@/lib/photo-outbox";
 import { createJobPhotoUploadUrl, finishPhotoUploadBatch, registerJobPhoto, type PhotoType } from "@/lib/photos.functions";
 
 export type JobPhotoMeta = {
@@ -41,24 +43,72 @@ function warnFailed(message: string) {
 
 const leavingSaved = new Set<string>();
 
+const SIGN_IN_CHECK_MS = 20_000;
+const SHRINK_MS = 120_000;
+const PREPARE_MS = 45_000;
+const CONFIRM_MS = 60_000;
+
+/**
+ * Sends the image file. Progress is watched, so the attempt is cancelled only when
+ * no bytes move (see PHOTO_STALL_GUARD), never just for being slow.
+ */
+async function sendPhotoFile(path: string, token: string, file: File, accessToken: string) {
+  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+  const options = { contentType: file.type || "image/jpeg" };
+  if (url && key && typeof XMLHttpRequest !== "undefined") {
+    const guarded = new StorageClient(`${url}/storage/v1`, { apikey: key, Authorization: `Bearer ${accessToken}` }, stallGuardedFetch());
+    const { error } = await guarded.from("job-photos").uploadToSignedUrl(path, token, file, options);
+    if (!error) return;
+    const cause = (error as { originalError?: unknown }).originalError;
+    if (cause instanceof UploadStalledError || /stalled/i.test(error.message)) throw new UploadStalledError();
+    // Anything other than a stall (a refusal, or a request that could not start) gets one try with the standard sender.
+  }
+  // Standard sender (no progress reporting), bounded by a generous size-based limit.
+  const limit = Math.min(15 * 60_000, 90_000 + (file.size / 10_000) * 1000);
+  const { error } = await withTimeout(() => supabase.storage.from("job-photos").uploadToSignedUrl(path, token, file, options), limit);
+  if (error) throw new Error(error.message);
+}
+
 export function jobPhotoQueue(viewerId: string, jobId: string): UploadQueue<JobPhotoMeta> {
   const scope = outboxScope(viewerId, jobId);
   return photoUploadQueue<JobPhotoMeta>(scope, {
-    upload: async (item) => withPhotoUploadSlot(async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user.id !== viewerId) {
+    upload: async (queued) => withPhotoUploadSlot(async () => {
+      // Every step below has a time limit, so a frozen request can never hold an upload place.
+      const session = await withTimeout(() => supabase.auth.getSession().then((r) => r.data.session), SIGN_IN_CHECK_MS);
+      // Signed out or expired: the photo stays on the phone and sends after the same cleaner signs back in.
+      if (!session) throw new Error(t("Sign in again to finish sending photos. They are kept on this phone."));
+      if (session.user.id !== viewerId) {
         throw Object.assign(new Error(t("Your login changed. Please reopen the appointment and upload again.")), { permanent: true });
       }
-      await validateCapturedPhoto(item.file);
-      // Shrink just before sending; the phone keeps the original until the server has a copy.
-      const file = await compressPhotoForUpload(item.file as File, item.id);
-      const { path, token, already_stored } = await createJobPhotoUploadUrl({ data: { job_id: jobId, file_name: file.name || "photo.jpg", upload_id: item.id, assignment_id: item.meta.assignment_id, property_id: item.meta.property_id } });
-      // A resend after a dropped connection reuses the copy the server already has.
-      if (!already_stored && token) {
-        const { error } = await supabase.storage.from("job-photos").uploadToSignedUrl(path, token, file, { contentType: file.type || "image/jpeg" });
-        if (error) throw new Error(error.message);
+      // A photo waiting on the phone is read only now, one at a time, and released when this attempt ends.
+      let item = queued;
+      if (!queued.file) {
+        const record = await loadOutboxItem<JobPhotoMeta>(queued.id);
+        if (!record) throw Object.assign(new Error("Photo is no longer on this phone"), { gone: true });
+        if (record.viewerId !== viewerId || record.scope !== scope) {
+          throw Object.assign(new Error(t("Kept on this phone for office review.")), { permanent: true, review: true });
+        }
+        item = { ...queued, file: record.file, meta: record.meta };
       }
-      const saved = await registerJobPhoto({
+      const original = item.file as File;
+      await validateCapturedPhoto(original);
+      // Shrink just before sending; the phone keeps the original until the server has a copy.
+      const file = await withTimeout(() => compressPhotoForUpload(original, item.id), SHRINK_MS).catch(() => original);
+      // The server first checks whether an earlier (possibly interrupted) attempt already stored this photo.
+      let prepared: Awaited<ReturnType<typeof createJobPhotoUploadUrl>>;
+      try {
+        prepared = await withTimeout((signal) => createJobPhotoUploadUrl({ data: { job_id: jobId, file_name: file.name || "photo.jpg", upload_id: item.id, assignment_id: item.meta.assignment_id, property_id: item.meta.property_id }, signal }), PREPARE_MS);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "";
+        // Removed from the cleaning, or its property changed: keep the photo and flag it; never delete or redirect it.
+        if (photoNeedsOfficeReview(message)) throw Object.assign(new Error(t("Kept on this phone for office review.")), { permanent: true, review: true });
+        throw e;
+      }
+      const { path, token, already_stored } = prepared;
+      if (!already_stored && token) await sendPhotoFile(path, token, file, session.access_token);
+      // If this confirmation is cut off after succeeding, the retry finds the stored copy and the existing record.
+      const saved = await withTimeout((signal) => registerJobPhoto({
         data: {
           job_id: jobId,
           storage_path: path,
@@ -66,14 +116,15 @@ export function jobPhotoQueue(viewerId: string, jobId: string): UploadQueue<JobP
           taken_at: item.meta.taken_at,
           caption: item.meta.caption?.trim() || undefined,
         },
-      });
+        signal,
+      }), CONFIRM_MS);
       if (item.meta.leaving) leavingSaved.add(saved.id);
       return saved.id;
     }),
     onSaved: () => notifySaved(jobId),
     onFailed: warnFailed,
     storage: {
-      save: (item) => saveOutboxItem({ id: item.id, scope, viewerId, file: item.file as Blob, meta: item.meta, createdAt: Date.now() }),
+      save: (item) => item.file ? saveOutboxItem({ id: item.id, scope, viewerId, file: item.file, meta: item.meta, createdAt: Date.now() }) : Promise.resolve(),
       drop: (id) => deleteOutboxItems([id]),
     },
     onStorageError: () => toast.error(t("Photo is not saved on this device. Free some storage and tap Retry before closing the app.")),

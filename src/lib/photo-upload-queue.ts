@@ -7,14 +7,17 @@
 export type QueueStatus = "storing" | "waiting" | "uploading" | "failed" | "saved";
 export type QueueItem<M = unknown> = {
   id: string;
-  file: File | Blob;
+  /** Null for a photo waiting on the phone: its image is read only when it is about to be sent. */
+  file: File | Blob | null;
   meta: M;
   previewUrl: string | null;
   status: QueueStatus;
   error?: string;
   savedId?: string;
-  /** Retrying cannot fix this one (e.g. the login changed), so it is never auto-resent. */
+  /** Timed retries cannot fix this one (e.g. the login changed); it is retried when the app is reopened or brought forward. */
   permanent?: boolean;
+  /** Kept on the phone for the office to review (cleaner removed from the appointment, or its property changed). */
+  review?: boolean;
   locallyStored?: boolean;
   attempts?: number;
   retryAt?: number;
@@ -66,6 +69,15 @@ export class UploadQueue<M = unknown> {
     if (!opts?.stored) items.forEach(i => this.keep(i));
     this.pump();
   }
+  /** Photos already kept on the phone, queued by id only so no image data is held in memory while they wait. */
+  addStored(ids: string[]) {
+    if (this.disposed || !ids.length) return;
+    const known = new Set(this.items.map(i => i.id));
+    const fresh = [...new Set(ids)].filter(id => !known.has(id));
+    if (!fresh.length) return;
+    this.set([...this.items, ...fresh.map(id => ({ id, file: null, meta: undefined as M, previewUrl: null, status: "waiting" as QueueStatus, locallyStored: true }))]);
+    this.pump();
+  }
   retry(id: string) {
     const item = this.items.find(i => i.id === id && i.status === "failed");
     if (!item) return;
@@ -80,7 +92,8 @@ export class UploadQueue<M = unknown> {
     if (this.disposed) return;
     this.paused = false;
     for (const item of this.items) {
-      if (item.status === "failed" && !item.permanent && (immediate || (item.retryAt ?? 0) <= Date.now())) this.retry(item.id);
+      // Reopening the app, regaining signal or tapping Retry re-tries everything; the timer only what is due.
+      if (item.status === "failed" && (immediate || (!item.permanent && (item.retryAt ?? 0) <= Date.now()))) this.retry(item.id);
     }
     this.pump();
   }
@@ -170,10 +183,16 @@ export class UploadQueue<M = unknown> {
       this.handlers.onSaved?.(savedId);
     } catch (e) {
       if (this.disposed) return;
+      const flags = (e instanceof Error ? e : {}) as { permanent?: boolean; review?: boolean; gone?: boolean };
+      if (flags.gone === true) {
+        // The phone copy is no longer there (already sent and confirmed elsewhere): nothing left to send.
+        this.set(this.items.filter(i => i.id !== id));
+        return;
+      }
       const message = e instanceof Error ? e.message : "Upload failed";
-      const permanent = e instanceof Error && (e as Error & { permanent?: boolean }).permanent === true;
+      const permanent = flags.permanent === true;
       const attempts = (item?.attempts ?? 0) + 1;
-      this.patch(id, { status: "failed", error: message, permanent, attempts, retryAt: Date.now() + photoRetryDelay(attempts) });
+      this.patch(id, { status: "failed", error: message, permanent, review: flags.review === true, attempts, retryAt: Date.now() + photoRetryDelay(attempts) });
       this.handlers.onFailed?.(message);
     } finally {
       this.active--;

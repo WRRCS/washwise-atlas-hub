@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { jobPhotoQueue, onJobPhotoSaved, type JobPhotoMeta } from "@/lib/job-photo-queue";
-import { loadViewerOutbox, sendableOutboxJob, strandedLeavingJob, type OutboxRecord } from "@/lib/photo-outbox";
+import { listViewerOutbox, loadOutbox, sendableOutboxJob, strandedLeavingJob, type OutboxRecord } from "@/lib/photo-outbox";
 import { resumeAllPhotoQueues, pauseAllPhotoQueues, subscribePhotoQueues, getPhotoQueues } from "@/lib/photo-upload-queue";
 
 /**
@@ -33,26 +33,36 @@ export function PhotoOutboxSender() {
     if (!viewerId) return;
     let cancelled = false;
     // Let the first screen open before the phone starts working through saved photos.
-    const restore = () => { if (cancelled) return; void loadViewerOutbox<JobPhotoMeta>(viewerId).then((kept) => {
-      if (cancelled) return;
-      const byJob = new Map<string, typeof kept>();
-      for (const r of kept) {
-        const jobId = sendableOutboxJob(r.scope, viewerId);
-        if (!jobId) continue;
-        byJob.set(jobId, [...(byJob.get(jobId) ?? []), r]);
-      }
-      for (const [jobId, records] of byJob) {
-        jobPhotoQueue(viewerId, jobId).add(
-          records.map((r) => ({ id: r.id, file: r.file, meta: r.meta, previewUrl: null })),
-          { stored: true },
-        );
-      }
-      void rescueLeavingPhotos(viewerId, kept, () => cancelled);
-    }).catch(() => { /* Originals remain on the device; retry on the next foreground event. */ }); };
+    // Only ids are listed here (no image data is read), so hundreds of waiting photos stay cheap.
+    let listing = false;
+    const restore = () => {
+      if (cancelled || listing) return;
+      listing = true;
+      void listViewerOutbox(viewerId).then(async (entries) => {
+        if (cancelled) return;
+        const byJob = new Map<string, string[]>();
+        const leavingScopes = new Set<string>();
+        for (const e of entries) {
+          const jobId = sendableOutboxJob(e.scope, viewerId);
+          if (jobId) byJob.set(jobId, [...(byJob.get(jobId) ?? []), e.id]);
+          else if (e.scope.endsWith(":leaving")) leavingScopes.add(e.scope);
+        }
+        for (const [jobId, ids] of byJob) jobPhotoQueue(viewerId, jobId).addStored(ids);
+        resumeAllPhotoQueues(false);
+        if (leavingScopes.size) {
+          const leaving: OutboxRecord<JobPhotoMeta>[] = [];
+          for (const scope of leavingScopes) leaving.push(...await loadOutbox<JobPhotoMeta>(scope));
+          await rescueLeavingPhotos(viewerId, leaving, () => cancelled);
+        }
+      }).catch(() => { /* Originals remain on the device; the next foreground event tries again. */ })
+        .finally(() => { listing = false; });
+    };
     const start = window.setTimeout(restore, OUTBOX_START_DELAY_MS);
     const resume = () => { restore(); resumeAllPhotoQueues(true); };
     const visible = () => { if (document.visibilityState === "visible") resume(); };
-    const timer = window.setInterval(() => { if (navigator.onLine !== false) { restore(); resumeAllPhotoQueues(false); } }, 20_000);
+    // The frequent check only retries what is due; the stored list is re-read rarely and never with image data.
+    const timer = window.setInterval(() => { if (navigator.onLine !== false) resumeAllPhotoQueues(false); }, 20_000);
+    const relist = window.setInterval(() => { if (document.visibilityState === "visible") restore(); }, 5 * 60_000);
     window.addEventListener("online", resume);
     window.addEventListener("pageshow", resume);
     document.addEventListener("visibilitychange", visible);
@@ -60,6 +70,7 @@ export function PhotoOutboxSender() {
       cancelled = true;
       window.clearTimeout(start);
       window.clearInterval(timer);
+      window.clearInterval(relist);
       window.removeEventListener("online", resume);
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", visible);
@@ -80,8 +91,9 @@ export function PhotoOutboxSender() {
         const jobId=sendableOutboxJob(q.scope,viewerId);if(!jobId)continue;
         const pending_ids=q.items.filter(i=>i.status==='storing'||i.status==='waiting'||i.status==='uploading').map(i=>i.id);
         const failed_ids=q.items.filter(i=>i.status==='failed').map(i=>i.id);
-        const signature=JSON.stringify([pending_ids,failed_ids]);if(sent.get(jobId)===signature)continue;
-        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids}});sent.set(jobId,signature);}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
+        const review_ids=q.items.filter(i=>i.status==='failed'&&i.review).map(i=>i.id);
+        const signature=JSON.stringify([pending_ids,failed_ids,review_ids]);if(sent.get(jobId)===signature)continue;
+        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids,review_ids}});sent.set(jobId,signature);}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
       }}finally{running=false;}
     };
     let debounce: ReturnType<typeof setTimeout>|undefined;

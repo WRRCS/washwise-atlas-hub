@@ -1,0 +1,2 @@
+ALTER TABLE public.photo_sync_status ADD COLUMN IF NOT EXISTS review_ids text[] NOT NULL DEFAULT '{}'::text[];
+COMMENT ON COLUMN public.photo_sync_status.review_ids IS 'Photo ids kept on the device for office review: the cleaner was removed from the appointment or its property changed. Never uploaded elsewhere automatically.';

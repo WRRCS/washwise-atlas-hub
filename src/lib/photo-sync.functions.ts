@@ -3,16 +3,29 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 
 export const reportPhotoSync = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ job_id: z.string().uuid(), device_id: z.string().uuid(), pending_ids: z.array(z.string().max(100)).max(2000), failed_ids: z.array(z.string().max(100)).max(2000) }).parse(input))
+  .inputValidator((input: unknown) => z.object({ job_id: z.string().uuid(), device_id: z.string().uuid(), pending_ids: z.array(z.string().max(100)).max(2000), failed_ids: z.array(z.string().max(100)).max(2000), review_ids: z.array(z.string().max(100)).max(2000).default([]) }).parse(input))
   .handler(async ({ data, context }) => {
     const [{ data: job }, { data: assignment }, { data: profile }] = await Promise.all([
       context.supabase.from('jobs').select('id,tenant_id,property_id').eq('id', data.job_id).maybeSingle(),
       context.supabase.from('job_employees').select('id').eq('job_id',data.job_id).eq('employee_id',context.userId).maybeSingle(),
       context.supabase.from('profiles').select('tenant_id,is_active').eq('id',context.userId).maybeSingle(),
     ]);
-    if (!job || !assignment || !profile?.is_active || profile.tenant_id !== job.tenant_id) throw new Error('Appointment is not assigned to this cleaner');
+    if (!profile?.is_active) throw new Error('Appointment is not assigned to this cleaner');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { error } = await supabaseAdmin.from('photo_sync_status').upsert({ tenant_id:job.tenant_id,job_id:job.id,employee_id:context.userId,device_id:data.device_id,assignment_id:assignment.id,property_id:job.property_id,pending_ids:[...new Set(data.pending_ids)],failed_ids:[...new Set(data.failed_ids)],observed_at:new Date().toISOString() }, { onConflict:'job_id,employee_id,device_id' });
+    // A cleaner removed from the appointment can no longer read it, but the office must still learn
+    // that her phone holds photos for it. Accept the report only if she demonstrably worked on it.
+    let target = job ? { id: job.id, tenant_id: job.tenant_id, property_id: job.property_id } : null;
+    if (!assignment) {
+      const [{ data: found }, { count: photos }, { count: visits }, { count: earlier }] = await Promise.all([
+        supabaseAdmin.from('jobs').select('id,tenant_id,property_id').eq('id', data.job_id).maybeSingle(),
+        supabaseAdmin.from('job_photos').select('id', { count: 'exact', head: true }).eq('job_id', data.job_id).eq('uploaded_by', context.userId),
+        supabaseAdmin.from('time_entries').select('id', { count: 'exact', head: true }).eq('job_id', data.job_id).eq('user_id', context.userId),
+        supabaseAdmin.from('photo_sync_status').select('id', { count: 'exact', head: true }).eq('job_id', data.job_id).eq('employee_id', context.userId),
+      ]);
+      target = found && ((photos ?? 0) > 0 || (visits ?? 0) > 0 || (earlier ?? 0) > 0) ? found : null;
+    }
+    if (!target || profile.tenant_id !== target.tenant_id) throw new Error('Appointment is not assigned to this cleaner');
+    const { error } = await supabaseAdmin.from('photo_sync_status').upsert({ tenant_id:target.tenant_id,job_id:target.id,employee_id:context.userId,device_id:data.device_id,assignment_id:assignment?.id??null,property_id:target.property_id,pending_ids:[...new Set(data.pending_ids)],failed_ids:[...new Set(data.failed_ids)],review_ids:[...new Set(data.review_ids)],observed_at:new Date().toISOString() }, { onConflict:'job_id,employee_id,device_id' });
     if (error) throw new Error(error.message);
     return { ok:true };
   });
@@ -20,8 +33,11 @@ export const reportPhotoSync = createServerFn({ method: 'POST' }).middleware([re
 export const getAppointmentPhotoSync = createServerFn({ method:'POST' }).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.object({job_id:z.string().uuid()}).parse(input))
   .handler(async({data,context})=>{
-    const {data:rows,error}=await context.supabase.from('photo_sync_status').select('employee_id,device_id,pending_ids,failed_ids,observed_at').eq('job_id',data.job_id);
+    const {data:rows,error}=await context.supabase.from('photo_sync_status').select('employee_id,device_id,pending_ids,failed_ids,review_ids,observed_at').eq('job_id',data.job_id);
     if(error)throw new Error(error.message);
+    const ids=[...new Set((rows??[]).map(r=>r.employee_id))];
+    const {data:people}=ids.length?await context.supabase.from('profiles').select('id,full_name').in('id',ids):{data:[]};
+    const names:Record<string,string>={};for(const p of people??[])if(p.full_name)names[p.id]=p.full_name;
     const counts:Record<string,number>={};
     let after:string|undefined;
     for(;;){
@@ -32,7 +48,7 @@ export const getAppointmentPhotoSync = createServerFn({ method:'POST' }).middlew
       for(const photo of photos)if(photo.uploaded_by)counts[photo.uploaded_by]=(counts[photo.uploaded_by]??0)+1;
       after=photos.at(-1)?.id;
     }
-    return {rows:rows??[],counts};
+    return {rows:rows??[],counts,names};
   });
 
 export const getTurnoPhotoReview = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])

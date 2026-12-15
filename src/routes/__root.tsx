@@ -191,11 +191,9 @@ function RootComponent() {
         queryClient.clear();
         window.localStorage.removeItem("atlas-offline-cache");
         if ('caches' in window) void caches.keys().then(keys=>Promise.all(keys.filter(key=>key==='atlas-pages'||key===`workbox-runtime-${window.location.origin}/`).map(key=>caches.delete(key))));
-        // Stop old queues and finish outstanding local writes before clearing their originals.
-        void import("@/lib/photo-upload-queue").then(async m=>{
-          await m.disposeAllPhotoQueues();
-          await (await import("@/lib/photo-outbox")).clearOutbox();
-        }).catch(() => {});
+        // Stop sending for the account that left. Its unsent photos STAY on the phone, filed under that
+        // cleaner only, and resume when the same cleaner signs back in; no other account can read them.
+        void import("@/lib/photo-upload-queue").then(m => m.disposeAllPhotoQueues()).catch(() => {});
       }
       previousUser = userId;
       setIdentity(userId);

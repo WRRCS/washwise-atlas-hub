@@ -10,3 +10,11 @@ export async function validateCapturedPhoto(file:Blob) {
 
 /** Undefined identifies a legacy queue entry; new entries must retain their captured identity. */
 export function capturedPhotoIdentityMatches(captured:string|null|undefined,current:string|null){return captured===undefined||captured===current;}
+
+/** Server refusals that mean "keep this photo on the phone for the office to review", never "delete" or "send elsewhere". */
+export const PHOTO_REVIEW_PROPERTY = "The original appointment property changed. The photo is still kept on this device for review.";
+export const PHOTO_REVIEW_ASSIGNMENT = "The original cleaner assignment changed. The photo is still kept on this device for review.";
+export const PHOTO_REVIEW_UNASSIGNED = "You're not assigned to this job";
+export function photoNeedsOfficeReview(message: string): boolean {
+  return [PHOTO_REVIEW_PROPERTY, PHOTO_REVIEW_ASSIGNMENT, PHOTO_REVIEW_UNASSIGNED].some((m) => message.includes(m));
+}

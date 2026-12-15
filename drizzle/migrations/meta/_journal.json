@@ -610,6 +610,13 @@
       "when": 1797376915795,
       "tag": "0086_restore_owner_gps_purge_access",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797377763935,
+      "tag": "0087_photo_sync_review_ids",
+      "breakpoints": true
     }
   ]
 }

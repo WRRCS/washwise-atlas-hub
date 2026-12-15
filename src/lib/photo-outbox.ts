@@ -6,8 +6,12 @@
  * cleaner who loses signal, or closes the app mid-clean, does not lose the
  * picture: it is still on the phone and sends itself when signal returns.
  *
- * Records are scoped to the signed-in cleaner + appointment, hold no signed
- * URLs, and the whole outbox is cleared on sign-out / account change.
+ * Records are scoped to the cleaner + appointment and hold no signed URLs.
+ * NOTHING here is ever deleted automatically: not on sign-out, an expired
+ * session, an app update, age, or a retry count. A record is removed only after
+ * the server confirmed the photo, or when the cleaner removes it herself.
+ * Another account on the same phone can never read or send these records:
+ * every read is keyed by the signed-in cleaner's id.
  */
 export type OutboxMeta = Record<string, unknown>;
 
@@ -84,7 +88,7 @@ function result<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-/** Unsent photos for one appointment, oldest first. Never discard unsynchronized originals. */
+/** Unsent photos for one appointment (with image data), oldest first. Never discards anything. */
 export async function loadOutbox<M extends OutboxMeta>(scope: string): Promise<OutboxRecord<M>[]> {
   if (!outboxAvailable()) return [];
   let found: OutboxRecord<M>[] = [];
@@ -94,11 +98,7 @@ export async function loadOutbox<M extends OutboxMeta>(scope: string): Promise<O
   } catch (error) {
     throw new Error(error instanceof Error ? error.message : "Could not read pending photos on this device");
   }
-  const now = Date.now();
-  const fresh = found.filter(r => r && !isOutboxRecordExpired(r, now)).sort((a, b) => a.createdAt - b.createdAt);
-  const staleIds = found.filter(r => !fresh.includes(r)).map(r => r.id);
-  if (staleIds.length) void deleteOutboxItems(staleIds).catch(() => {});
-  return fresh;
+  return found.filter(Boolean).sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** Every unsent photo this cleaner has on the phone, across appointments. Never age-delete pending photos. */
@@ -111,11 +111,50 @@ export async function loadViewerOutbox<M extends OutboxMeta>(viewerId: string): 
   } catch (error) {
     throw new Error(error instanceof Error ? error.message : "Could not read pending photos on this device");
   }
-  const now = Date.now();
-  const fresh = found.filter(r => r && r.viewerId === viewerId && !isOutboxRecordExpired(r, now)).sort((a, b) => a.createdAt - b.createdAt);
-  const staleIds = found.filter(r => r && r.viewerId === viewerId && isOutboxRecordExpired(r, now)).map(r => r.id);
-  if (staleIds.length) void deleteOutboxItems(staleIds).catch(() => {});
-  return fresh;
+  return found.filter(r => r && r.viewerId === viewerId).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export type OutboxEntry = { id: string; scope: string };
+
+/**
+ * Which unsent photos this cleaner has, WITHOUT reading any image data: only
+ * record ids and their appointment scope come back, so hundreds of waiting
+ * photos cost almost no memory. The image itself is read one at a time with
+ * loadOutboxItem when that photo is about to be sent.
+ */
+export async function listViewerOutbox(viewerId: string): Promise<OutboxEntry[]> {
+  if (!outboxAvailable()) return [];
+  const db = await openDb();
+  const store = db.transaction(STORE, "readonly").objectStore(STORE);
+  const entries = new Map<string, string>();
+  await new Promise<void>((resolve, reject) => {
+    // Scopes always begin "<viewerId>:", so a key-only walk of the scope index never touches the photos.
+    const req = store.index("scope").openKeyCursor(IDBKeyRange.bound(`${viewerId}:`, `${viewerId}:\uffff`));
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) { resolve(); return; }
+      entries.set(String(cursor.primaryKey), String(cursor.key));
+      cursor.continue();
+    };
+    req.onerror = () => reject(req.error ?? new Error("Could not read pending photos on this device"));
+  });
+  // Safety net for records saved by any earlier app version: anything filed under this cleaner but
+  // missed above is looked up individually, so no stored photo is ever skipped.
+  const ids = (await result(store.index("viewerId").getAllKeys(viewerId))).map(String);
+  for (const id of ids) {
+    if (entries.has(id)) continue;
+    const record = await loadOutboxItem(id);
+    if (record && record.viewerId === viewerId) entries.set(id, record.scope);
+  }
+  return [...entries].map(([id, scope]) => ({ id, scope }));
+}
+
+/** Reads one stored photo (image + details) just before it is sent. Null when it is no longer on the phone. */
+export async function loadOutboxItem<M extends OutboxMeta>(id: string): Promise<OutboxRecord<M> | null> {
+  if (!outboxAvailable()) return null;
+  const db = await openDb();
+  const record = await result(db.transaction(STORE, "readonly").objectStore(STORE).get(id));
+  return (record as OutboxRecord<M> | undefined) ?? null;
 }
 
 /**
@@ -172,14 +211,5 @@ export async function deleteOutboxItems(ids: string[]): Promise<void> {
   const t = db.transaction(STORE, "readwrite");
   const store = t.objectStore(STORE);
   ids.forEach((id) => store.delete(id));
-  await done(t);
-}
-
-/** Wipes every kept photo: called on sign-out / account change so photos cannot cross accounts. */
-export async function clearOutbox(): Promise<void> {
-  if (!outboxAvailable()) return;
-  const db = await openDb();
-  const t = db.transaction(STORE, "readwrite");
-  t.objectStore(STORE).clear();
   await done(t);
 }

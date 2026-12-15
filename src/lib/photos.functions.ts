@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { capturedPhotoIdentityMatches } from "./photo-capture-validation";
+import { capturedPhotoIdentityMatches, PHOTO_REVIEW_ASSIGNMENT, PHOTO_REVIEW_PROPERTY, PHOTO_REVIEW_UNASSIGNED } from "./photo-capture-validation";
 import { mapWithConcurrency } from "./photo-upload-queue";
 import { ownsPhotoUpload, photoUploadPrefix, photoUploadStem, photoReadScope } from "@/lib/photo-ownership";
 
@@ -81,9 +81,9 @@ export const createJobPhotoUploadUrl = createServerFn({ method: "POST" })
       context.supabase.rpc("is_owner_or_manager"),
     ]);
     if (!job || job.tenant_id !== prof.tenant_id) throw new Error("Job not found");
-    if (!assigned && !isMgr) throw new Error("You're not assigned to this job");
-    if (!capturedPhotoIdentityMatches(data.property_id,job.property_id)) throw new Error("The original appointment property changed. The photo is still kept on this device for review.");
-    if (!capturedPhotoIdentityMatches(data.assignment_id,assigned?.id ?? null)) throw new Error("The original cleaner assignment changed. The photo is still kept on this device for review.");
+    if (!assigned && !isMgr) throw new Error(PHOTO_REVIEW_UNASSIGNED);
+    if (!capturedPhotoIdentityMatches(data.property_id,job.property_id)) throw new Error(PHOTO_REVIEW_PROPERTY);
+    if (!capturedPhotoIdentityMatches(data.assignment_id,assigned?.id ?? null)) throw new Error(PHOTO_REVIEW_ASSIGNMENT);
     const safe = data.file_name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const folder = photoUploadPrefix(prof.tenant_id, data.job_id, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

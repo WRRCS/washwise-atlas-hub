@@ -780,7 +780,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
               {it.status === "failed" ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-1">
                   <button type="button" onClick={() => queue.retry(it.id)} className="text-[10px] font-medium rounded bg-brand text-brand-foreground px-1.5 py-0.5">{t("Retry")}</button>
-                  <button type="button" onClick={() => queue.remove(it.id)} className="text-[10px] rounded bg-background/90 text-foreground px-1.5 py-0.5">{t("Remove")}</button>
+                  <button type="button" onClick={() => { if (window.confirm(t("Remove this photo from this phone? It has not been sent and cannot be recovered."))) queue.remove(it.id); }} className="text-[10px] rounded bg-background/90 text-foreground px-1.5 py-0.5">{t("Remove")}</button>
                 </div>
               ) : (
                 <span className="absolute bottom-0 inset-x-0 bg-background/85 text-foreground text-[9px] text-center py-0.5">

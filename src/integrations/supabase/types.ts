@@ -2777,6 +2777,7 @@ export type Database = {
           observed_at: string
           pending_ids: string[]
           property_id: string | null
+          review_ids: string[]
           tenant_id: string
         }
         ComputedFields: never
@@ -2790,6 +2791,7 @@ export type Database = {
           observed_at?: string
           pending_ids?: string[]
           property_id?: string | null
+          review_ids?: string[]
           tenant_id: string
         }
         Update: {
@@ -2802,6 +2804,7 @@ export type Database = {
           observed_at?: string
           pending_ids?: string[]
           property_id?: string | null
+          review_ids?: string[]
           tenant_id?: string
         }
         Relationships: [

@@ -94,7 +94,7 @@ describe("unsent photos stay on the phone", () => {
     expect(q.getItems().map(i => i.id)).toEqual(["a"]);
   });
 
-  it("sends failed photos again when signal returns, but never a photo that cannot work", async () => {
+  it("sends failed photos again when signal returns; one that cannot work is never hammered by the timer and is always kept", async () => {
     const s = fakeStorage();
     let attempts = 0;
     const q = new UploadQueue<string>({
@@ -112,9 +112,12 @@ describe("unsent photos stay on the phone", () => {
     q.resume();
     await tick(); await tick();
     expect(q.getItems().map(i => i.status)).toEqual(["saved", "failed"]);
-    q.resume();
-    expect(attempts).toBe(3);
-    // The photo that can never send is still kept on the phone for the cleaner to deal with.
+    // Bringing the app forward tried both once more; the background timer leaves the hopeless one alone.
+    expect(attempts).toBe(4);
+    q.resume(false);
+    await tick(); await tick();
+    expect(attempts).toBe(4);
+    // The photo that cannot send is still kept on the phone, never deleted.
     expect([...s.kept.keys()]).toEqual(["b"]);
   });
 
