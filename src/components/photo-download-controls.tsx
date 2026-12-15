@@ -27,7 +27,7 @@ type ZipState = {
  * Single photos download as one image file. Selected / all photos are packaged into ONE ZIP
  * (flat, no folders) and exactly one browser download is triggered.
  */
-export function usePhotoDownloads(photos: DownloadPhoto[], context: PhotoExportContext, options: { cleanerName?: string; allCleaners?: boolean } = {}) {
+export function usePhotoDownloads(photos: DownloadPhoto[], context: PhotoExportContext, options: { cleanerName?: string; allCleaners?: boolean; showDownloadAll?: boolean } = {}) {
   photos = uniquePhotoReferences(photos);
   const t = useT();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -132,7 +132,7 @@ export function usePhotoDownloads(photos: DownloadPhoto[], context: PhotoExportC
   const toolbar = photos.length > 0 && <div className="space-y-3 mb-4">
     <div className="flex flex-wrap gap-2 items-center">
       {typeButtons}
-      <Button size="sm" disabled={busy} onClick={() => downloadZip(photos)}><Download className="size-4" /> {allLabel} ({photos.length})</Button>
+      {options.showDownloadAll !== false && <Button size="sm" disabled={busy} onClick={() => downloadZip(photos)}><Download className="size-4" /> {allLabel} ({photos.length})</Button>}
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => setSelected(selectedPhotos.length === photos.length ? new Set() : new Set(photos.map(p => p.id)))}>{t(selectedPhotos.length === photos.length ? "Clear selection" : "Select all")}</Button>
       {selectedPhotos.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => downloadZip(selectedPhotos)}><Download className="size-4" /> {t("Download selected")} ({selectedPhotos.length})</Button>}
     </div>

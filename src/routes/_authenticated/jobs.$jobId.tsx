@@ -415,9 +415,8 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
                 <section>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold">{job.assignees?.find(a => a.id === employeeId)?.full_name ?? "Cleaner"} · Photos</h3>
-                    <Button size="sm" variant="outline" onClick={() => setCombinedPhotos(true)}>View all appointment photos</Button>
                   </div>
-                  <PhotosTab key={`${jobId}-${employeeId}`} jobId={jobId} employeeId={employeeId} cleanerName={job.assignees?.find(a => a.id === employeeId)?.full_name ?? "Cleaner"} readOnly exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
+                  <PhotosTab key={`${jobId}-${employeeId}`} jobId={jobId} employeeId={employeeId} cleanerName={job.assignees?.find(a => a.id === employeeId)?.full_name ?? "Cleaner"} readOnly showDownloadAll={false} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
                 </section>
               ) : cleanerTabs ? (
                 <div className="space-y-6">
@@ -425,16 +424,16 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
                   {cleanerTabs.map((c) => (
                     <section key={c.employee_id}>
                       <h3 className="text-sm font-semibold mb-3">{c.name}</h3>
-                      <PhotosTab key={`${jobId}-${c.employee_id}`} jobId={jobId} employeeId={c.employee_id} cleanerName={c.name} readOnly exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
+                      <PhotosTab key={`${jobId}-${c.employee_id}`} jobId={jobId} employeeId={c.employee_id} cleanerName={c.name} readOnly showDownloadAll={false} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
                     </section>
                   ))}
                   <section>
                     <h3 className="text-sm font-semibold mb-3">All appointment photos</h3>
-                    <PhotosTab key={`${jobId}-combined`} jobId={jobId} allCleaners exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
+                    <PhotosTab key={`${jobId}-combined`} jobId={jobId} allCleaners showDownloadAll={false} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
                   </section>
                 </div>
               ) : (
-                <PhotosTab key={`${jobId}-combined`} jobId={jobId} allCleaners={isReviewer} cameraRequest={cameraRequest} onCameraConsumed={() => setCameraRequest(0)} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
+                <PhotosTab key={`${jobId}-combined`} jobId={jobId} allCleaners={isReviewer} showDownloadAll={!isReviewer} cameraRequest={cameraRequest} onCameraConsumed={() => setCameraRequest(0)} exportContext={{ date: dayKeyTZ(job.scheduled_start, "America/Los_Angeles"), property: jobLocation(job).label ?? jobLocation(job).address ?? "Location-needs-review" }} />
               )}
             </TabsContent>
             <TabsContent value="gps" className="mt-4">
@@ -584,7 +583,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
   );
 }
 
-function PhotosTab(props: { jobId: string; cameraRequest?: number; onCameraConsumed?: () => void; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean }) {
+function PhotosTab(props: { jobId: string; cameraRequest?: number; onCameraConsumed?: () => void; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean; showDownloadAll?: boolean }) {
   const [viewerId, setViewerId] = useState<string | null>(null);
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => setViewerId(session?.user.id ?? null));
@@ -594,7 +593,7 @@ function PhotosTab(props: { jobId: string; cameraRequest?: number; onCameraConsu
   return <ScopedPhotosTab key={`${viewerId}-${props.jobId}-${props.employeeId ?? (props.allCleaners ? "combined" : "own")}`} {...props} viewerId={viewerId} />;
 }
 
-function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, exportContext, allCleaners = false, cameraRequest = 0, onCameraConsumed }: { jobId: string; cameraRequest?: number; onCameraConsumed?: () => void; viewerId: string; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean }) {
+function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, exportContext, allCleaners = false, showDownloadAll = true, cameraRequest = 0, onCameraConsumed }: { jobId: string; cameraRequest?: number; onCameraConsumed?: () => void; viewerId: string; employeeId?: string; cleanerName?: string; readOnly?: boolean; exportContext: PhotoExportContext; allCleaners?: boolean; showDownloadAll?: boolean }) {
   const qc = useQueryClient();
   const listFn = useServerFn(listJobPhotos);
   const delFn = useServerFn(deleteJobPhoto);
@@ -676,7 +675,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
   });
   useEffect(() => { queue.pruneSaved(new Set(photos.map(p => p.id))); }, [photos, queue]);
   const pendingTiles = queued.filter(i => i.status !== "saved" || !photos.some(p => p.id === i.savedId));
-  const downloads = usePhotoDownloads(photos, exportContext, { cleanerName, allCleaners });
+  const downloads = usePhotoDownloads(photos, exportContext, { cleanerName, allCleaners, showDownloadAll });
   useEffect(() => {
     const channel = supabase.channel(`photos-${jobId}-${viewerId}-${employeeId ?? "own"}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "job_photos", filter: `job_id=eq.${jobId}` }, () => {
