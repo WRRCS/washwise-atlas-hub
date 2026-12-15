@@ -1,3 +1,4 @@
+import { PhotoUploadStatus } from "@/components/photo-upload-status";
 import { LocalPhotoThumb } from "@/components/local-photo-thumb";
 import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { EmployeeReminderBanner } from "@/components/employee-reminder-banner";
@@ -278,7 +279,8 @@ function MyJobsPage() {
     <AppShell>
       <PageHeader title={t("My jobs")} subtitle={t("Your assigned work and time tracking")} />
       <div className="max-w-5xl w-full mx-auto px-6 md:px-8 pt-4">
-        <EmployeeClockControls />
+        <PhotoUploadStatus />
+      <EmployeeClockControls />
         <EmployeeReminderBanner />
         <PushToggle mode="app" />
       </div>
@@ -500,6 +502,7 @@ function TodayView() {
                           <Camera className="size-4" /> {t("Take job photos")}
                         </Link>
                       )}
+                      <PhotoUploadStatus jobId={j.id} />
                     </div>
                     <div className="shrink-0 flex flex-col items-end gap-2">
                       {j.on_site ? (
@@ -597,6 +600,8 @@ type Pending = {
   caption: string;
   photo_type: PhotoType;
   taken_at: string;
+  assignment_id?: string | null;
+  property_id?: string | null;
 };
 
 function CompleteJobDialog({
@@ -618,6 +623,8 @@ function CompleteJobDialog({
 }) {
   const t = useT();
   const complete = useServerFn(completeJobWithPhotos);
+  const photoQc = useQueryClient();
+  const photoAppointment = photoQc.getQueriesData<MyJobRow[]>({queryKey:["my-jobs"]}).flatMap(([,rows])=>rows??[]).find(j=>j.id===jobId);
   const doLogConsent = useServerFn(logGpsConsent);
   const fetchInventory = useServerFn(listInventory);
   const fetchRecipe = useServerFn(getRecipeForService);
@@ -653,24 +660,32 @@ function CompleteJobDialog({
   const [viewerId, setViewerId] = useState<string | null>(null);
   const scope = viewerId ? outboxScope(viewerId, jobId, "leaving") : null;
   const persistTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const persistWrites = useRef(new Map<string, Promise<void>>());
+  const persistLatest = useRef<(it:Pending)=>void>(()=>{});
   const persistItem = (it: Pending) => {
     if (!scope || !viewerId) return;
-    void saveOutboxItem({
+    const write = saveOutboxItem({
       id: it.id,
       scope,
       viewerId,
       file: it.file,
-      meta: { caption: it.caption, photo_type: it.photo_type, taken_at: it.taken_at },
+      meta: { caption: it.caption, photo_type: it.photo_type, taken_at: it.taken_at, assignment_id: it.assignment_id, property_id: it.property_id },
       createdAt: Date.now(),
-    }).catch(() => toast.error(t("Couldn't keep this photo on the phone — send it before closing the app.")));
+    }).catch(() => { toast.error(t("Couldn't keep this photo on the phone — send it before closing the app.")); });
+    persistWrites.current.set(it.id, write);
   };
+  persistLatest.current = persistItem;
   const persistSoon = (it: Pending) => {
     clearTimeout(persistTimers.current[it.id]);
     persistTimers.current[it.id] = setTimeout(() => { delete persistTimers.current[it.id]; persistItem(it); }, 400);
   };
   useEffect(() => {
-    const timers = persistTimers.current;
-    return () => Object.values(timers).forEach(clearTimeout);
+    return () => {
+      const ids = new Set(Object.keys(persistTimers.current));
+      Object.values(persistTimers.current).forEach(clearTimeout);
+      persistTimers.current = {};
+      pendingItems.current.filter(it=>ids.has(it.id)).forEach(it=>persistLatest.current(it));
+    };
   }, []);
   useEffect(() => {
     void supabase.auth.getSession().then(({ data: { session } }) => setViewerId(session?.user.id ?? null));
@@ -690,9 +705,11 @@ function CompleteJobDialog({
           caption: typeof r.meta.caption === "string" ? r.meta.caption : "",
           photo_type: (r.meta.photo_type as PhotoType) ?? "after",
           taken_at: typeof r.meta.taken_at === "string" ? r.meta.taken_at : new Date(r.createdAt).toISOString(),
+          assignment_id: typeof r.meta.assignment_id === "string" ? r.meta.assignment_id : undefined,
+          property_id: typeof r.meta.property_id === "string" ? r.meta.property_id : undefined,
         }))];
       });
-    });
+    }).catch(() => toast.error(t("Could not read pending photos on this device. Please retry.")));
   }, [scope]);
   const hours = startedAt ? hoursBetween(startedAt, new Date().toISOString()) : null;
 
@@ -706,7 +723,7 @@ function CompleteJobDialog({
 
 
   const addFiles = (files: FileList | null) => {
-    if (!files) return;
+    if (!files || !viewerId) return;
     const next: Pending[] = [];
     const takenAt = new Date().toISOString();
     for (const file of Array.from(files)) {
@@ -718,6 +735,8 @@ function CompleteJobDialog({
         caption: "",
         photo_type: "after",
         taken_at: takenAt,
+        assignment_id: photoAppointment?.assignment_id,
+        property_id: photoAppointment?.property_id,
       });
     }
     setItems((prev) => [...prev, ...next]);
@@ -725,12 +744,14 @@ function CompleteJobDialog({
   };
 
   const removeItem = (id: string) => {
+    clearTimeout(persistTimers.current[id]);
+    delete persistTimers.current[id];
     setItems((prev) => {
       const item = prev.find((x) => x.id === id);
       if (item) URL.revokeObjectURL(item.previewUrl);
       return prev.filter((x) => x.id !== id);
     });
-    void deleteOutboxItems([id]);
+    void Promise.resolve(persistWrites.current.get(id)).then(() => deleteOutboxItems([id]));
   };
 
   const update = (id: string, patch: Partial<Pending>) => {
@@ -759,8 +780,8 @@ function CompleteJobDialog({
       }
       const loginChanged = t("Your login changed. Please reopen this appointment and capture the photos again.");
       if (items.length) {
-        const { data: identity } = await supabase.auth.getUser();
-        if (!identity.user || identity.user.id !== captureIdentity.current) throw new Error(loginChanged);
+        const { data: identity } = await supabase.auth.getSession();
+        if (!identity.session?.user || identity.session.user.id !== captureIdentity.current) throw new Error(loginChanged);
       }
       // Leaving is a small request, so it goes through even on weak signal.
       // The photos don't hold it up: they send in the background afterwards.
@@ -785,7 +806,7 @@ function CompleteJobDialog({
           id: it.id,
           file: it.file,
           previewUrl: null,
-          meta: { photo_type: it.photo_type, caption: it.caption.trim() || undefined, taken_at: it.taken_at, leaving: true },
+          meta: { photo_type: it.photo_type, caption: it.caption.trim() || undefined, taken_at: it.taken_at, leaving: true, assignment_id: it.assignment_id, property_id: it.property_id },
         })));
         toast.info(t("Your photos are sending in the background. They stay on this phone until they're saved."));
       }

@@ -21,11 +21,12 @@ export type OutboxRecord<M extends OutboxMeta = OutboxMeta> = {
   createdAt: number;
 };
 
-/** Photos that could not be sent this long are dropped so storage cannot fill up. */
+/** Legacy threshold retained for callers; unsynchronized originals never expire. */
 export const OUTBOX_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
 
 export function isOutboxRecordExpired(record: { createdAt: number }, now = Date.now()): boolean {
-  return now - record.createdAt > OUTBOX_MAX_AGE_MS;
+  void record; void now;
+  return false;
 }
 
 /** One place that decides how outbox/queue keys are shaped. */
@@ -42,6 +43,7 @@ export function outboxAvailable(): boolean {
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+let persistenceRequested = false;
 
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
@@ -82,15 +84,15 @@ function result<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-/** Unsent photos for one appointment, oldest first. Expired ones are dropped. */
+/** Unsent photos for one appointment, oldest first. Never discard unsynchronized originals. */
 export async function loadOutbox<M extends OutboxMeta>(scope: string): Promise<OutboxRecord<M>[]> {
   if (!outboxAvailable()) return [];
   let found: OutboxRecord<M>[] = [];
   try {
     const db = await openDb();
     found = (await result(db.transaction(STORE, "readonly").objectStore(STORE).index("scope").getAll(scope))) as OutboxRecord<M>[];
-  } catch {
-    return [];
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : "Could not read pending photos on this device");
   }
   const now = Date.now();
   const fresh = found.filter(r => r && !isOutboxRecordExpired(r, now)).sort((a, b) => a.createdAt - b.createdAt);
@@ -99,15 +101,15 @@ export async function loadOutbox<M extends OutboxMeta>(scope: string): Promise<O
   return fresh;
 }
 
-/** Every unsent photo this cleaner has on the phone, across appointments. Expired ones are dropped. */
+/** Every unsent photo this cleaner has on the phone, across appointments. Never age-delete pending photos. */
 export async function loadViewerOutbox<M extends OutboxMeta>(viewerId: string): Promise<OutboxRecord<M>[]> {
   if (!outboxAvailable()) return [];
   let found: OutboxRecord<M>[] = [];
   try {
     const db = await openDb();
     found = (await result(db.transaction(STORE, "readonly").objectStore(STORE).index("viewerId").getAll(viewerId))) as OutboxRecord<M>[];
-  } catch {
-    return [];
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : "Could not read pending photos on this device");
   }
   const now = Date.now();
   const fresh = found.filter(r => r && r.viewerId === viewerId && !isOutboxRecordExpired(r, now)).sort((a, b) => a.createdAt - b.createdAt);
@@ -152,13 +154,18 @@ export function strandedLeavingJob(
 /** Keeps one captured photo on the phone. Rejects when the phone is out of space. */
 export async function saveOutboxItem<M extends OutboxMeta>(record: OutboxRecord<M>): Promise<void> {
   if (!outboxAvailable()) throw new Error("This phone cannot keep photos offline");
+  if (typeof navigator !== 'undefined' && navigator.storage) {
+    if (!persistenceRequested) { persistenceRequested=true; void navigator.storage.persist?.().catch(()=>false); }
+    const estimate=await navigator.storage.estimate?.().catch(()=>null);
+    if (estimate?.quota && (estimate.usage??0)+record.file.size>estimate.quota) throw new Error('Not enough device storage to keep this photo. Free storage and retry before closing.');
+  }
   const db = await openDb();
   const t = db.transaction(STORE, "readwrite");
   t.objectStore(STORE).put(record);
   await done(t);
 }
 
-/** Forgets photos that are safely stored, removed by the cleaner, or expired. */
+/** Forgets photos that are safely stored or explicitly removed by the cleaner. */
 export async function deleteOutboxItems(ids: string[]): Promise<void> {
   if (!outboxAvailable() || !ids.length) return;
   const db = await openDb();

@@ -19,6 +19,8 @@ export type PropertySpecsSummary = {
 
 export type MyJobRow = {
   id: string;
+  assignment_id?: string | null;
+  property_id?: string | null;
   status: "scheduled" | "in_progress" | "completed" | "canceled";
   scheduled_start: string;
   scheduled_end: string;
@@ -87,7 +89,7 @@ export const listMyJobs = createServerFn({ method: "POST" })
     const uid = context.userId;
     const { data: links, error: le } = await context.supabase
       .from("job_employees")
-      .select("job_id, scheduled_start, scheduled_end")
+      .select("id, job_id, scheduled_start, scheduled_end")
       .eq("employee_id", uid);
     if (le) throw new Error(le.message);
     const jobIds = (links ?? []).map((l: any) => l.job_id);
@@ -98,7 +100,7 @@ export const listMyJobs = createServerFn({ method: "POST" })
 
     let q = context.supabase
       .from("jobs")
-      .select("id, service_address, service_location_label, location_needs_review, status, scheduled_start, scheduled_end, notes, property:client_properties!jobs_property_id_fkey(label,address), client:clients(id,first_name,last_name,service_address), service:service_types(id,name,color)")
+      .select("id, property_id, service_address, service_location_label, location_needs_review, status, scheduled_start, scheduled_end, notes, property:client_properties!jobs_property_id_fkey(label,address), client:clients(id,first_name,last_name,service_address), service:service_types(id,name,color)")
       .in("id", jobIds)
       // A canceled cleaning comes off every assigned cleaner's schedule.
       .neq("status", "canceled")
@@ -185,6 +187,7 @@ export const listMyJobs = createServerFn({ method: "POST" })
 
     return (jobs ?? []).map((j: any) => ({
       ...j,
+      assignment_id: (links ?? []).find(l => l.job_id === j.id)?.id ?? null,
       open_entry: openMap.get(j.id) ?? null,
       on_site: visitMap.get(j.id) ?? null,
       teammates: teammatesByJob.get(j.id) ?? [],

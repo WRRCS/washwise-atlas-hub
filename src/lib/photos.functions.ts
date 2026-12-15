@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { capturedPhotoIdentityMatches } from "./photo-capture-validation";
+import { mapWithConcurrency } from "./photo-upload-queue";
 import { ownsPhotoUpload, photoUploadPrefix, photoUploadStem, photoReadScope } from "@/lib/photo-ownership";
 
 export type PhotoType = "before" | "after" | "other" | "damage";
@@ -63,6 +65,8 @@ export const createJobPhotoUploadUrl = createServerFn({ method: "POST" })
       file_name: z.string().trim().min(1).max(200),
       /** The phone's own id for this photo, so a resend reuses the copy already stored. */
       upload_id: z.string().regex(/^[A-Za-z0-9-]{6,64}$/).optional(),
+      assignment_id: z.string().uuid().nullable().optional(),
+      property_id: z.string().uuid().nullable().optional(),
     }).parse(input),
   )
   .handler(async ({ data, context }): Promise<{ path: string; token: string | null; signedUrl: string | null; already_stored: boolean }> => {
@@ -71,13 +75,15 @@ export const createJobPhotoUploadUrl = createServerFn({ method: "POST" })
     if (!prof) throw new Error("No profile");
     // Verify the caller may add photos to this job (assigned, or owner/manager).
     const [{ data: job }, { data: assigned }, { data: isMgr }] = await Promise.all([
-      context.supabase.from("jobs").select("id, tenant_id").eq("id", data.job_id).maybeSingle(),
+      context.supabase.from("jobs").select("id, tenant_id, property_id").eq("id", data.job_id).maybeSingle(),
       context.supabase.from("job_employees").select("id")
         .eq("job_id", data.job_id).eq("employee_id", context.userId).maybeSingle(),
       context.supabase.rpc("is_owner_or_manager"),
     ]);
     if (!job || job.tenant_id !== prof.tenant_id) throw new Error("Job not found");
     if (!assigned && !isMgr) throw new Error("You're not assigned to this job");
+    if (!capturedPhotoIdentityMatches(data.property_id,job.property_id)) throw new Error("The original appointment property changed. The photo is still kept on this device for review.");
+    if (!capturedPhotoIdentityMatches(data.assignment_id,assigned?.id ?? null)) throw new Error("The original cleaner assignment changed. The photo is still kept on this device for review.");
     const safe = data.file_name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const folder = photoUploadPrefix(prof.tenant_id, data.job_id, context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -130,7 +136,13 @@ export const registerJobPhoto = createServerFn({ method: "POST" })
         uploaded_by: context.userId,
       })
       .select("id").single();
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.code === "23505") {
+        const {data:existing}=await context.supabase.from("job_photos").select("id").eq("storage_path",data.storage_path).eq("uploaded_by",context.userId).maybeSingle();
+        if(existing)return existing;
+      }
+      throw new Error(error.message);
+    }
     return row;
   });
 
@@ -322,9 +334,10 @@ export const listJobPhotos = createServerFn({ method: "POST" })
     const bucket = context.supabase.storage.from("job-photos");
     const [fullRes, thumbs] = await Promise.all([
       list.length ? bucket.createSignedUrls(list.map(p => p.storage_path), 3600) : Promise.resolve({ data: [] as { path: string | null; signedUrl: string }[] }),
-      Promise.all(list.map(p => bucket.createSignedUrl(p.storage_path, 3600, { transform: { width: 400, height: 400, resize: "cover", quality: 70 } })
-        .then(r => r.data?.signedUrl ?? null, () => null))),
+      mapWithConcurrency(list, 3, p => bucket.createSignedUrl(p.storage_path, 3600, { transform: { width: 400, height: 400, resize: "cover", quality: 70 } })
+        .then(r => r.data?.signedUrl ?? null, () => null)),
     ]);
+    if ("error" in fullRes && fullRes.error) throw new Error("Photo URLs could not be refreshed. Please retry.");
     const fullByPath = new Map((fullRes.data ?? []).map(f => [f.path, f.signedUrl] as const));
     const signed = list.map((p, i) => {
       return {

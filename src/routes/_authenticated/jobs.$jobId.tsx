@@ -1,6 +1,9 @@
+import { PhotoUploadStatus } from "@/components/photo-upload-status";
+import { AppointmentPhotoSync } from "@/components/appointment-photo-sync";
 import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { cancelTextNote } from "@/lib/cancel-text";
 import { useAskCancelText } from "@/components/cancel-text-ask";
+import { ReliablePhoto } from "@/components/reliable-photo";
 import { LocalPhotoThumb } from "@/components/local-photo-thumb";
 import { ContinuousCamera } from "@/components/continuous-camera";
 import { closeJobs } from "@/lib/jobs.functions";
@@ -323,6 +326,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
                 <Camera className="size-5 mr-2" /> {t("Take job photos")}
               </Button>
             )}
+            {!isReviewer && <PhotoUploadStatus jobId={jobId} />}
             <TabsContent value="sop" className="mt-4">
               {cleanerTabs ? (
                 <div className="space-y-5">
@@ -411,6 +415,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
               </TabsContent>
             )}
             <TabsContent value="photos" className="mt-4">
+              {isReviewer && <AppointmentPhotoSync jobId={jobId} cleaners={job.assignees ?? []} />}
               {isReviewer && employeeId && !combinedPhotos ? (
                 <section>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -609,6 +614,8 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
   // Each one is kept on the phone until it is safely stored; the app-wide sender
   // restores kept photos after a reopen and resends them when signal returns.
   const queue = jobPhotoQueue(viewerId, jobId);
+  const jobFn = useServerFn(getJob);
+  const { data: captureJob } = useQuery({ queryKey: ["job", jobId], queryFn: () => jobFn({data:{id:jobId}}) });
   const queued = useSyncExternalStore(queue.subscribe, queue.getItems, queue.getItems);
   const [online, setOnline] = useState(true);
   useEffect(() => {
@@ -627,7 +634,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
     if (!files?.length) return;
     const takenAt = new Date().toISOString();
     queue.add(Array.from(files).filter(f => !f.type || f.type.startsWith("image/")).map(file => ({
-      id: crypto.randomUUID(), file, previewUrl: URL.createObjectURL(file), meta: { photo_type: photoType, taken_at: takenAt },
+      id: crypto.randomUUID(), file, previewUrl: URL.createObjectURL(file), meta: { photo_type: photoType, taken_at: takenAt, assignment_id: captureJob?.capture_assignment_id, property_id: captureJob?.property_id },
     })));
   };
   // Continuous camera: one open camera, every shutter tap queues one photo.
@@ -636,7 +643,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
   useEffect(() => { if (cameraRequest > 0 && !readOnly) { setSessionIds([]); setCameraOpen(true); onCameraConsumed?.(); } }, [cameraRequest, readOnly, onCameraConsumed]);
   const captureOne = (file: File, type: PhotoType) => {
     const id = crypto.randomUUID();
-    queue.add([{ id, file, previewUrl: null, meta: { photo_type: type, taken_at: new Date().toISOString() } }]);
+    queue.add([{ id, file, previewUrl: null, meta: { photo_type: type, taken_at: new Date().toISOString(), assignment_id: captureJob?.capture_assignment_id, property_id: captureJob?.property_id } }]);
     setSessionIds((ids) => [...ids, id]);
   };
   const undoLast = async () => {
@@ -659,7 +666,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
       return;
     }
   };
-  const uploadingCount = queued.filter(i => i.status === "waiting" || i.status === "uploading").length;
+  const uploadingCount = queued.filter(i => i.status === "storing" || i.status === "waiting" || i.status === "uploading").length;
   useEffect(() => {
     if (!uploadingCount) return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
@@ -820,11 +827,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
               onClick={() => setLightbox(p)}
               className="block w-full aspect-square"
             >
-              {p.url ? (
-                <img src={p.thumb_url ?? p.url} alt={p.caption ?? ""} loading="lazy" decoding="async" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full grid place-items-center text-xs text-muted-foreground">{t("No preview")}</div>
-              )}
+              <ReliablePhoto url={p.thumb_url} fallback={p.url} alt={p.caption ?? ""} className="w-full h-full object-cover" onRefresh={() => { urlCache.current.delete(p.id); void qc.invalidateQueries({ queryKey: listKey }); }} />
             </button>
             <div className="p-2 space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -862,7 +865,7 @@ function ScopedPhotosTab({ jobId, viewerId, employeeId, cleanerName, readOnly, e
       <Dialog open={!!lightbox} onOpenChange={open => { if (!open) setLightbox(null); }}>
         <DialogContent className="max-w-4xl max-h-[92dvh] overflow-y-auto">
           <DialogHeader><DialogTitle>{t("Job photo")}</DialogTitle></DialogHeader>
-          {lightbox?.url && <img src={lightbox.url} alt={lightbox.caption ?? t("Job photo")} className="max-h-[65dvh] w-full object-contain" />}
+          {lightbox?.url && <ReliablePhoto url={photos.find(p => p.id === lightbox.id)?.url ?? lightbox.url} alt={lightbox.caption ?? t("Job photo")} className="max-h-[65dvh] w-full object-contain" onRefresh={() => { urlCache.current.delete(lightbox.id); void qc.invalidateQueries({queryKey:listKey}); }} />}
           {lightbox?.caption && <p className="text-sm">{lightbox.caption}</p>}
           {lightbox && downloads.singleButton(lightbox)}
           <DialogClose asChild><Button variant="outline">{t("Close photo")}</Button></DialogClose>

@@ -29,10 +29,12 @@ export function ContinuousCamera({ initialType, count, onCapture, onUndo, canUnd
   const [lastThumb, setLastThumb] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
   const busy = useRef(false);
+  const mounted = useRef(true);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
     let stopped = false;
+    mounted.current = true;
     if (!navigator.mediaDevices?.getUserMedia) {
       setError(t("This phone can't keep the camera open in the app."));
       return;
@@ -42,7 +44,8 @@ export function ContinuousCamera({ initialType, count, onCapture, onUndo, canUnd
         if (stopped) { s.getTracks().forEach((tr) => tr.stop()); return; }
         stream = s;
         const v = videoRef.current;
-        if (v) { v.srcObject = s; void v.play().then(() => setReady(true)).catch(() => setReady(true)); }
+        s.getVideoTracks().forEach(track => track.addEventListener("ended", () => { if (!stopped) { setReady(false); setError(t("The camera couldn’t start. Use the regular camera below.")); } }));
+        if (v) { v.srcObject = s; void v.play().catch(() => { if (!stopped) setError(t("The camera couldn’t start. Use the regular camera below.")); }); }
       })
       .catch((e: unknown) => {
         const name = e instanceof Error ? e.name : "";
@@ -54,6 +57,8 @@ export function ContinuousCamera({ initialType, count, onCapture, onUndo, canUnd
     document.body.style.overflow = "hidden";
     return () => {
       stopped = true;
+      mounted.current = false;
+      if (canvasRef.current) { canvasRef.current.width = 0; canvasRef.current.height = 0; }
       stream?.getTracks().forEach((tr) => tr.stop());
       document.body.style.overflow = prevOverflow;
     };
@@ -64,14 +69,14 @@ export function ContinuousCamera({ initialType, count, onCapture, onUndo, canUnd
 
   const shoot = () => {
     const v = videoRef.current;
-    if (!v || !ready || busy.current || !v.videoWidth) return;
+    if (!v || !ready || busy.current || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return;
     busy.current = true;
     const scale = Math.min(1, MAX_EDGE / Math.max(v.videoWidth, v.videoHeight));
     const w = Math.round(v.videoWidth * scale), h = Math.round(v.videoHeight * scale);
     const c = canvasRef.current ?? (canvasRef.current = document.createElement("canvas"));
     c.width = w; c.height = h;
     const ctx = c.getContext("2d");
-    if (!ctx) { busy.current = false; return; }
+    if (!ctx) { busy.current = false; setError(t("Photo capture failed. Please retake the photo.")); return; }
     ctx.drawImage(v, 0, 0, w, h);
     // Tiny preview so the phone never holds a full-size image on screen.
     const thumb = document.createElement("canvas");
@@ -83,7 +88,9 @@ export function ContinuousCamera({ initialType, count, onCapture, onUndo, canUnd
     const shotType = type;
     c.toBlob((blob) => {
       busy.current = false;
-      if (!blob) return;
+      c.width = 0; c.height = 0;
+      if (!mounted.current) return;
+      if (!blob || blob.size === 0) { setError(t("Photo capture failed. Please retake the photo.")); return; }
       const file = new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
       onCapture(file, shotType);
     }, "image/jpeg", 0.88);
@@ -110,7 +117,7 @@ export function ContinuousCamera({ initialType, count, onCapture, onUndo, canUnd
             </div>
           </div>
         ) : (
-          <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 w-full h-full object-cover" />
+          <video ref={videoRef} onLoadedData={() => { const v = videoRef.current; setReady(!!v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0); }} onPlaying={() => { const v = videoRef.current; setReady(!!v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0); }} playsInline muted autoPlay className="absolute inset-0 w-full h-full object-cover" />
         )}
         {flash && <div className="absolute inset-0 bg-white/60 pointer-events-none" />}
       </div>

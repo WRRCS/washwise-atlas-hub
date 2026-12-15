@@ -1,5 +1,14 @@
 # Roadmap
 
+## Current photo reliability and Google Photos requests
+- [x] Audited camera, compression, IndexedDB/outbox, upload registration, transformed/signed previews, foreground retries and PWA configuration. Fixed save-before-upload, seven-day expiry, retry backoff, per-phone concurrency, camera frame readiness, image validation, URL recovery and queue/account cleanup.
+- [x] Added compact employee status, per-cleaner last-known admin summaries and private duplicate-safe 30-minute unresolved-photo pushes; no clock/timesheet/drive calculations changed and no live messages sent.
+- [x] 410 unit tests pass. Browser library harness: 75+25 real IndexedDB image blobs retained offline/eight days/across refresh; simulated interrupted registrations retry without duplicates or cross-cleaner changes. Transactional live access/duplicate-notice regression passed; fixtures, notices and temporary manager role rolled back. Production build generated dist/client/sw.js with correct paths.
+- [ ] Signed-in live capture/gallery/status/manual Turno controls and true 75-shot camera sequence — blocked by preview sign-in helper: requesting account has no match; temporary test-account creation returns HTTP 500. Physical iPhone/Android, cellular-switch, OS-close/restart and actual clock-out-with-pending tests remain unverified; do not mark the full reliability issue resolved.
+- [x] Matched existing Airstream/Beach Bum/Fern/Petticote properties, enabled only those four property flags; added editable property flag, independent manual Turno confirmation with person/time/photo-set and new-image review, plus Google setup instructions in Integrations.
+- [ ] Secure shared-business Google Photos OAuth and durable album/media transfer, incremental selection and concurrent duplicate-safe retry — blocked: Leslie has no Google Cloud project and no authorized Google Photos connector. No Send button, placeholder success, paid worker or real upload added.
+- [ ] Real Google upload/batch/retry and iPhone/Mac/Windows verification — waits on Google project/OAuth authorization and approved test photos. Existing personal-library access is restricted; WRRCS-created albums are supported.
+
 ## Direct photo transfer to Turno
 - [x] Inspect existing integration, configured access, linked jobs and official External API v2 documentation: current integration is inbound reservation-only, no Turno API credentials configured, zero Turno-linked jobs; published documentation exposes image reads but no individual-photo upload endpoint.
 - [ ] Implement direct admin-only selected-photo transfer with durable progress and duplicate-safe retries — blocked pending Turno's documented upload endpoint, account authorization, completed-turnover/checklist rules, and reliable project/property identifiers. Do not substitute downloads, ZIPs or gallery links.

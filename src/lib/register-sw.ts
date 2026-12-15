@@ -48,7 +48,11 @@ export async function registerAppSW() {
     return;
   }
   try {
-    await navigator.serviceWorker.register(APP_SW_PATH, { scope: "/" });
+    const registration = await navigator.serviceWorker.register(APP_SW_PATH, { scope: "/" });
+    if (!window.location.pathname.startsWith('/~oauth') && !window.location.pathname.startsWith('/api/')) {
+      const cache = await caches.open(`workbox-runtime-${registration.scope}`);
+      if (!(await cache.match(window.location.pathname))) await cache.add(window.location.pathname).catch(() => {});
+    }
   } catch {
     /* ignore */
   }

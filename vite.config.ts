@@ -28,11 +28,12 @@ export default defineConfig({
         registerType: "autoUpdate",
         injectRegister: null,
         filename: "sw.js",
+        outDir: "dist/client",
         devOptions: { enabled: false },
         includeAssets: ["favicon.png", "wrrc-apple-touch-icon.png", "offline.html"],
         manifest: false, // we ship our own public/manifest.webmanifest
         workbox: {
-          navigateFallback: "/offline.html",
+          navigateFallback: null,
           navigateFallbackDenylist: [
             /^\/_serverFn\//,
             /^\/api\//,
@@ -46,19 +47,17 @@ export default defineConfig({
           runtimeCaching: [
             {
               urlPattern: ({ request, sameOrigin }) =>
-                sameOrigin && request.mode === "navigate",
+                sameOrigin && request.mode === "navigate" && !new URL(request.url).pathname.startsWith("/~oauth") && !new URL(request.url).pathname.startsWith("/api/"),
               handler: "NetworkFirst",
               options: {
-                cacheName: "atlas-pages",
                 networkTimeoutSeconds: 4,
-                expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 },
               },
             },
             {
               urlPattern: ({ request, sameOrigin }) =>
                 sameOrigin &&
-                ["style", "script", "worker", "font", "image"].includes(request.destination),
-              handler: "StaleWhileRevalidate",
+                ["style", "script", "worker", "font"].includes(request.destination) && /[-.][a-zA-Z0-9_-]{8,}\.(js|css|woff2?)$/.test(new URL(request.url).pathname),
+              handler: "CacheFirst",
               options: { cacheName: "atlas-assets" },
             },
           ],

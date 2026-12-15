@@ -53,6 +53,10 @@ export const Route = createFileRoute("/api/public/hooks/process-push")({
           console.error("employee reminder texts failed", e);
         }
 
+        // The existing private check also notices known unresolved photos; no new scheduler.
+        const { error: photoNoticeError } = await supabaseAdmin.rpc("enqueue_unresolved_photo_alerts");
+        if (photoNoticeError) console.error("Unresolved photo notices failed", photoNoticeError.message);
+
         // Fetch batch of pending push notifications
         const { data: pending, error } = await supabaseAdmin
           .from("notifications")
@@ -103,9 +107,15 @@ export const Route = createFileRoute("/api/public/hooks/process-push")({
               .eq("name", n.template_name)
               .maybeSingle();
             const t = (tpl as TemplateRow | null) ?? { subject: "WRRCS.com", body: "" };
-            const title = action?.title ?? render(t.subject ?? "WRRCS.com", n.payload);
-            const body = action?.body ?? render(t.body ?? "", n.payload);
-            const url = action?.url ?? pickUrl(n);
+            const photoNotice = n.template_name === "unresolved_job_photos"
+              ? await (await import("@/lib/unresolved-photo-notices.server")).currentUnresolvedPhotoNotice(supabaseAdmin, n) : null;
+            if (n.template_name === "unresolved_job_photos" && !photoNotice) {
+              await supabaseAdmin.from("notifications").update({recalled_at:new Date().toISOString(),error:"resolved or recipient no longer authorized"}).eq("id",n.id);
+              processed++;continue;
+            }
+            const title = photoNotice?.title ?? action?.title ?? render(t.subject ?? "WRRCS.com", n.payload);
+            const body = photoNotice?.body ?? action?.body ?? render(t.body ?? "", n.payload);
+            const url = photoNotice?.url ?? action?.url ?? pickUrl(n);
 
             // Resolve subscriptions for recipient
             let subs: SubRow[] = [];

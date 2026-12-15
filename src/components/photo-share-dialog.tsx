@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
+import { ReliablePhoto } from "@/components/reliable-photo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Copy, Mail, ExternalLink, Link2, Ban, RotateCcw, Loader2 } from "lucide-react";
@@ -177,7 +178,7 @@ export function PhotoShareDialog({
                       className={`relative h-auto p-0 rounded-lg overflow-hidden border-2 ${on ? "border-brand" : "border-transparent opacity-50"}`}
                       aria-pressed={on}
                     >
-                      {p.url && <img src={p.thumb_url ?? p.url} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />}
+                      <ReliablePhoto url={p.thumb_url ?? null} fallback={p.url} alt="" className="aspect-square w-full object-cover" />
                       <span
                         className={`absolute top-1 right-1 size-5 rounded-full text-[11px] grid place-items-center ${
                           on ? "bg-brand text-brand-foreground" : "bg-background/80 text-muted-foreground"

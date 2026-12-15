@@ -4,7 +4,7 @@
  * Queues live at module level (keyed by viewer + appointment) so uploads keep
  * going while the cleaner switches tabs or pages inside the app.
  */
-export type QueueStatus = "waiting" | "uploading" | "failed" | "saved";
+export type QueueStatus = "storing" | "waiting" | "uploading" | "failed" | "saved";
 export type QueueItem<M = unknown> = {
   id: string;
   file: File | Blob;
@@ -15,6 +15,9 @@ export type QueueItem<M = unknown> = {
   savedId?: string;
   /** Retrying cannot fix this one (e.g. the login changed), so it is never auto-resent. */
   permanent?: boolean;
+  locallyStored?: boolean;
+  attempts?: number;
+  retryAt?: number;
 };
 /** Keeps unsent photos on the phone until they are safely stored. */
 export type QueueStorage<M = unknown> = {
@@ -38,6 +41,10 @@ export class UploadQueue<M = unknown> {
   private listeners = new Set<() => void>();
   private savedSinceDrain: string[] = [];
   private active = 0;
+  private paused = false;
+  private disposed = false;
+  private savedTotal = 0;
+  get savedCount() { return this.savedTotal; }
   /** Pending phone-copy writes, so a fast upload never deletes the copy before it is written. */
   private storing = new Map<string, Promise<unknown>>();
   handlers: QueueHandlers<M>;
@@ -45,32 +52,41 @@ export class UploadQueue<M = unknown> {
 
   getItems = () => this.items;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
-  get busy() { return this.items.some(i => i.status === "waiting" || i.status === "uploading"); }
+  get busy() { return this.items.some(i => i.status === "storing" || i.status === "waiting" || i.status === "uploading"); }
 
   add(entries: { id: string; file: File | Blob; meta: M; previewUrl?: string | null }[], opts?: { stored?: boolean }) {
-    if (!entries.length) return;
+    if (this.disposed || !entries.length) return;
     // The same photo can arrive twice (e.g. a screen remount re-reads the phone copy) — never queue it twice.
     const known = new Set(this.items.map(i => i.id));
-    const fresh = entries.filter(e => !known.has(e.id));
+    const fresh = entries.filter(e => { if (known.has(e.id)) return false; known.add(e.id); return true; });
     if (!fresh.length) return;
-    const items = fresh.map(e => ({ id: e.id, file: e.file, meta: e.meta, previewUrl: e.previewUrl ?? null, status: "waiting" as const }));
+    const items = fresh.map(e => ({ id: e.id, file: e.file, meta: e.meta, previewUrl: e.previewUrl ?? null, status: (!opts?.stored && this.handlers.storage ? "storing" : "waiting") as QueueStatus, locallyStored: !!opts?.stored }));
     this.set([...this.items, ...items]);
     // Photos restored from the phone are already kept there; new ones must be.
     if (!opts?.stored) items.forEach(i => this.keep(i));
     this.pump();
   }
   retry(id: string) {
-    this.set(this.items.map(i => (i.id === id && i.status === "failed" ? { ...i, status: "waiting" as const, error: undefined } : i)));
+    const item = this.items.find(i => i.id === id && i.status === "failed");
+    if (!item) return;
+    if (this.handlers.storage && !item.locallyStored) {
+      this.patch(id, { status: "storing", error: undefined });
+      this.keep(item);
+    } else this.patch(id, { status: "waiting", error: undefined, retryAt: 0 });
     this.pump();
   }
-  /** Anything that failed for a fixable reason is queued again — used when signal returns. */
-  resume() {
-    if (this.hasRetryable()) {
-      this.set(this.items.map(i => (i.status === "failed" && !i.permanent ? { ...i, status: "waiting" as const, error: undefined } : i)));
+  /** Online/foreground resumes immediately; periodic checks respect backoff. */
+  resume(immediate = true) {
+    if (this.disposed) return;
+    this.paused = false;
+    for (const item of this.items) {
+      if (item.status === "failed" && !item.permanent && (immediate || (item.retryAt ?? 0) <= Date.now())) this.retry(item.id);
     }
-    // Photos held back while there was no signal are still waiting — start them too.
-    if (this.items.some(i => i.status === "waiting")) this.pump();
+    this.pump();
   }
+  pause() { this.paused = true; }
+  async settledStorage() { await Promise.allSettled([...this.storing.values()]); }
+  dispose() { this.disposed = true; this.paused = true; this.items.forEach(i=>this.release(i)); this.set([]); this.listeners.clear(); }
   hasRetryable() {
     return this.items.some(i => i.status === "failed" && !i.permanent);
   }
@@ -101,9 +117,15 @@ export class UploadQueue<M = unknown> {
     if (!storage) return;
     let started: Promise<unknown>;
     try { started = Promise.resolve(storage.save(item)); } catch (e) { started = Promise.reject(e); }
-    const write = started.catch((e) => {
-        this.handlers.onStorageError?.(e instanceof Error ? e.message : "Could not keep the photo on this phone");
-      });
+    const write = started.then(() => {
+      if (this.disposed) return;
+      this.patch(item.id, { status: "waiting", locallyStored: true });
+      this.pump();
+    }).catch((e) => {
+      const message = e instanceof Error ? e.message : "Could not keep the photo on this phone";
+      this.patch(item.id, { status: "failed", locallyStored: false, error: message, retryAt: Date.now() + 60_000 });
+      this.handlers.onStorageError?.(message);
+    });
     this.storing.set(item.id, write);
   }
   private async dropStored(id: string) {
@@ -117,8 +139,10 @@ export class UploadQueue<M = unknown> {
 
   private pump() {
     // No signal: photos stay queued instead of failing, and send when it returns.
-    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-    while (this.active < this.concurrency) {
+    if (this.paused || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+    const connection = typeof navigator !== "undefined" ? (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } }).connection : undefined;
+    const limit = connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? "") ? 1 : this.concurrency;
+    while (this.active < limit) {
       const next = this.items.find(i => i.status === "waiting");
       if (!next) break;
       this.active++;
@@ -136,15 +160,20 @@ export class UploadQueue<M = unknown> {
     try {
       if (!item) return;
       const savedId = await this.handlers.upload(item);
+      if (this.disposed) return;
+      this.savedTotal++;
       this.savedSinceDrain.push(savedId);
-      this.patch(id, { status: "saved", savedId });
+      this.release(item);
+      this.patch(id, { status: "saved", savedId, previewUrl: null, file: new Blob() });
       // The copy is safe on the server, so the phone copy is no longer needed.
       void this.dropStored(id);
       this.handlers.onSaved?.(savedId);
     } catch (e) {
+      if (this.disposed) return;
       const message = e instanceof Error ? e.message : "Upload failed";
       const permanent = e instanceof Error && (e as Error & { permanent?: boolean }).permanent === true;
-      this.patch(id, { status: "failed", error: message, permanent });
+      const attempts = (item?.attempts ?? 0) + 1;
+      this.patch(id, { status: "failed", error: message, permanent, attempts, retryAt: Date.now() + photoRetryDelay(attempts) });
       this.handlers.onFailed?.(message);
     } finally {
       this.active--;
@@ -154,20 +183,44 @@ export class UploadQueue<M = unknown> {
 }
 
 const registry = new Map<string, UploadQueue<any>>();
+export type PhotoQueueSnapshot = { scope:string; items:QueueItem<any>[]; saved:number };
+const queueListeners = new Set<()=>void>();
+const EMPTY_QUEUES: PhotoQueueSnapshot[] = [];
+let queueSnapshot: PhotoQueueSnapshot[] = EMPTY_QUEUES;
+function publishQueues() { queueSnapshot = [...registry].map(([scope,q])=>({scope,items:q.getItems(),saved:q.savedCount})); queueListeners.forEach(fn=>fn()); }
+export const subscribePhotoQueues=(fn:()=>void)=>{queueListeners.add(fn);return()=>{queueListeners.delete(fn);};};
+export const getPhotoQueues=()=>queueSnapshot;
+export const getServerPhotoQueues=()=>EMPTY_QUEUES;
+export async function disposeAllPhotoQueues(){const queues=[...registry.values()];for(const q of queues)q.dispose();registry.clear();publishQueues();await Promise.all(queues.map(q=>q.settledStorage()));}
+
 /** One queue per viewer + appointment; handlers are refreshed on every call. */
 export function photoUploadQueue<M>(key: string, handlers: QueueHandlers<M>): UploadQueue<M> {
   let q = registry.get(key) as UploadQueue<M> | undefined;
-  if (!q) { q = new UploadQueue<M>(handlers); registry.set(key, q); }
+  if (!q) { q = new UploadQueue<M>(handlers); registry.set(key, q); q.subscribe(publishQueues); }
   else q.handlers = handlers;
   return q;
 }
 /** Signal is back: every queue sends what failed for a fixable reason. */
-export function resumeAllPhotoQueues() {
-  for (const q of registry.values()) q.resume();
+export function resumeAllPhotoQueues(immediate = true) {
+  for (const q of registry.values()) q.resume(immediate);
 }
+export function pauseAllPhotoQueues() { for (const q of registry.values()) q.pause(); }
+
+export function photoRetryDelay(attempt: number) { return Math.min(300_000, 5000 * 2 ** Math.min(6, Math.max(0, attempt - 1))); }
+
 export function anyPhotoUploadsPending() {
   for (const q of registry.values()) if (q.busy) return true;
   return false;
+}
+
+// A single small budget across appointments prevents several old jobs from flooding a phone.
+let uploadSlots = 0;
+const slotWaiters: (()=>void)[] = [];
+export async function withPhotoUploadSlot<T>(work:()=>Promise<T>):Promise<T>{
+  const connection=typeof navigator!=='undefined'?(navigator as Navigator & {connection?:{effectiveType?:string;saveData?:boolean}}).connection:undefined;
+  const limit=connection?.saveData||/(^|-)2g$/.test(connection?.effectiveType??'')?1:2;
+  if(uploadSlots>=limit)await new Promise<void>(resolve=>slotWaiters.push(resolve));else uploadSlots++;
+  try{return await work();}finally{const next=slotWaiters.shift();if(next)next();else uploadSlots--;}
 }
 
 /** Run tasks with a fixed number in flight, preserving result order. */

@@ -554,6 +554,7 @@ export type Database = {
           price_cents: number | null
           pricing_type: string | null
           property_type: string | null
+          requires_turno_photo_upload: boolean
           service_frequency: string | null
           sop: string | null
           sop_id: string | null
@@ -575,6 +576,7 @@ export type Database = {
           price_cents?: number | null
           pricing_type?: string | null
           property_type?: string | null
+          requires_turno_photo_upload?: boolean
           service_frequency?: string | null
           sop?: string | null
           sop_id?: string | null
@@ -595,6 +597,7 @@ export type Database = {
           price_cents?: number | null
           pricing_type?: string | null
           property_type?: string | null
+          requires_turno_photo_upload?: boolean
           service_frequency?: string | null
           sop?: string | null
           sop_id?: string | null
@@ -2047,6 +2050,7 @@ export type Database = {
         Row: {
           attribution_review_reason: string | null
           caption: string | null
+          captured_property_id: string | null
           cleaner_assignment_id: string | null
           created_at: string
           id: string
@@ -2063,6 +2067,7 @@ export type Database = {
         Insert: {
           attribution_review_reason?: string | null
           caption?: string | null
+          captured_property_id?: string | null
           cleaner_assignment_id?: string | null
           created_at?: string
           id?: string
@@ -2078,6 +2083,7 @@ export type Database = {
         Update: {
           attribution_review_reason?: string | null
           caption?: string | null
+          captured_property_id?: string | null
           cleaner_assignment_id?: string | null
           created_at?: string
           id?: string
@@ -2286,6 +2292,9 @@ export type Database = {
           sop_confirmed_by: string | null
           status: Database["public"]["Enums"]["job_status"]
           tenant_id: string
+          turno_photos_confirmed_at: string | null
+          turno_photos_confirmed_by: string | null
+          turno_photos_confirmed_ids: string[]
           updated_at: string
         }
         ComputedFields: never
@@ -2319,6 +2328,9 @@ export type Database = {
           sop_confirmed_by?: string | null
           status?: Database["public"]["Enums"]["job_status"]
           tenant_id: string
+          turno_photos_confirmed_at?: string | null
+          turno_photos_confirmed_by?: string | null
+          turno_photos_confirmed_ids?: string[]
           updated_at?: string
         }
         Update: {
@@ -2351,6 +2363,9 @@ export type Database = {
           sop_confirmed_by?: string | null
           status?: Database["public"]["Enums"]["job_status"]
           tenant_id?: string
+          turno_photos_confirmed_at?: string | null
+          turno_photos_confirmed_by?: string | null
+          turno_photos_confirmed_ids?: string[]
           updated_at?: string
         }
         Relationships: [
@@ -2744,6 +2759,82 @@ export type Database = {
           },
           {
             foreignKeyName: "photo_share_log_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      photo_sync_status: {
+        Row: {
+          assignment_id: string | null
+          device_id: string
+          employee_id: string
+          failed_ids: string[]
+          id: string
+          job_id: string
+          observed_at: string
+          pending_ids: string[]
+          property_id: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assignment_id?: string | null
+          device_id: string
+          employee_id: string
+          failed_ids?: string[]
+          id?: string
+          job_id: string
+          observed_at?: string
+          pending_ids?: string[]
+          property_id?: string | null
+          tenant_id: string
+        }
+        Update: {
+          assignment_id?: string | null
+          device_id?: string
+          employee_id?: string
+          failed_ids?: string[]
+          id?: string
+          job_id?: string
+          observed_at?: string
+          pending_ids?: string[]
+          property_id?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_sync_status_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: false
+            referencedRelation: "job_employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_sync_status_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_sync_status_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_sync_status_property_id_fkey"
+            columns: ["property_id"]
+            isOneToOne: false
+            referencedRelation: "client_properties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_sync_status_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -4849,6 +4940,10 @@ export type Database = {
           _tenant: string
         }
         Returns: string
+      }
+      enqueue_unresolved_photo_alerts: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       get_client_retention: {
         Args: Record<PropertyKey, never>

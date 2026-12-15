@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { reportPhotoSync } from "@/lib/photo-sync.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { jobPhotoQueue, onJobPhotoSaved, type JobPhotoMeta } from "@/lib/job-photo-queue";
 import { loadViewerOutbox, sendableOutboxJob, strandedLeavingJob, type OutboxRecord } from "@/lib/photo-outbox";
-import { resumeAllPhotoQueues } from "@/lib/photo-upload-queue";
+import { resumeAllPhotoQueues, pauseAllPhotoQueues, subscribePhotoQueues, getPhotoQueues } from "@/lib/photo-upload-queue";
 
 /**
  * Always-on helper for signed-in users: photos left on the phone (app closed,
@@ -14,6 +16,7 @@ const OUTBOX_START_DELAY_MS = 3000;
 
 export function PhotoOutboxSender() {
   const qc = useQueryClient();
+  const report = useServerFn(reportPhotoSync);
   const [viewerId, setViewerId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,7 +33,7 @@ export function PhotoOutboxSender() {
     if (!viewerId) return;
     let cancelled = false;
     // Let the first screen open before the phone starts working through saved photos.
-    const start = window.setTimeout(() => void loadViewerOutbox<JobPhotoMeta>(viewerId).then((kept) => {
+    const restore = () => { if (cancelled) return; void loadViewerOutbox<JobPhotoMeta>(viewerId).then((kept) => {
       if (cancelled) return;
       const byJob = new Map<string, typeof kept>();
       for (const r of kept) {
@@ -45,16 +48,48 @@ export function PhotoOutboxSender() {
         );
       }
       void rescueLeavingPhotos(viewerId, kept, () => cancelled);
-    }), OUTBOX_START_DELAY_MS);
-    const timer = window.setInterval(() => { if (navigator.onLine !== false) resumeAllPhotoQueues(); }, 20_000);
-    window.addEventListener("online", resumeAllPhotoQueues);
+    }).catch(() => { /* Originals remain on the device; retry on the next foreground event. */ }); };
+    const start = window.setTimeout(restore, OUTBOX_START_DELAY_MS);
+    const resume = () => { restore(); resumeAllPhotoQueues(true); };
+    const visible = () => { if (document.visibilityState === "visible") resume(); };
+    const timer = window.setInterval(() => { if (navigator.onLine !== false) { restore(); resumeAllPhotoQueues(false); } }, 20_000);
+    window.addEventListener("online", resume);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       cancelled = true;
       window.clearTimeout(start);
       window.clearInterval(timer);
-      window.removeEventListener("online", resumeAllPhotoQueues);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", visible);
+      pauseAllPhotoQueues();
     };
   }, [viewerId]);
+
+  useEffect(() => {
+    if (!viewerId) return;
+    let deviceId: string;
+    try { const key=`wrrcs-photo-device:${viewerId}`;deviceId=localStorage.getItem(key)??crypto.randomUUID();localStorage.setItem(key,deviceId); } catch { return; }
+    const sent=new Map<string,string>();
+    let running=false;
+    const send=async()=>{
+      if(running||navigator.onLine===false)return;
+      running=true;
+      try { for(const q of getPhotoQueues()){
+        const jobId=sendableOutboxJob(q.scope,viewerId);if(!jobId)continue;
+        const pending_ids=q.items.filter(i=>i.status==='storing'||i.status==='waiting'||i.status==='uploading').map(i=>i.id);
+        const failed_ids=q.items.filter(i=>i.status==='failed').map(i=>i.id);
+        const signature=JSON.stringify([pending_ids,failed_ids]);if(sent.get(jobId)===signature)continue;
+        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids}});sent.set(jobId,signature);}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
+      }}finally{running=false;}
+    };
+    let debounce: ReturnType<typeof setTimeout>|undefined;
+    const changed=()=>{if(debounce===undefined)debounce=setTimeout(()=>{debounce=undefined;void send();},10000);};
+    const unsub=subscribePhotoQueues(changed);changed();
+    const online=()=>{void send();};window.addEventListener('online',online);
+    return()=>{unsub();if(debounce)clearTimeout(debounce);window.removeEventListener('online',online);};
+  },[viewerId,report]);
 
   return null;
 }
@@ -89,6 +124,8 @@ async function rescueLeavingPhotos(viewerId: string, kept: OutboxRecord<JobPhoto
         photo_type: r.meta.photo_type ?? "after",
         taken_at: typeof r.meta.taken_at === "string" ? r.meta.taken_at : new Date(r.createdAt).toISOString(),
         caption: typeof r.meta.caption === "string" ? r.meta.caption : undefined,
+        assignment_id: typeof r.meta.assignment_id === "string" ? r.meta.assignment_id : undefined,
+        property_id: typeof r.meta.property_id === "string" ? r.meta.property_id : undefined,
       },
     })));
   }

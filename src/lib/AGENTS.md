@@ -14,3 +14,8 @@
 - Decided time_off_requests stay listed on /requests until an owner deletes them; deleting the request record never removes its schedule block (managed separately on the schedule).
 - Caddy Supplies emails go only through the employee's "Send supplies update" button (sendCaddyUpdate → caddy-update template, fixed office recipient), never per level tap, so one update sends one email.
 - System clock-out: the managed scheduler hits /api/public/hooks/system-clock-out at 01:00 and 02:00 UTC; the handler acts only when it is 18:00 business time (DST-safe) and calls service-role-only system_auto_clock_out, which closes today's open clock at the last Leaving time (never guesses without one — those are emailed for review) and records a "System clock-out" correction; owner emails are claimed once per employee per day.
+
+- Photo reliability uses durable save-before-upload, no age expiry, bounded shared upload slots and foreground/backoff retries; camera frames and decodes are validated and source identity is pinned so network recovery cannot lose or redirect captures.
+- Photo sync telemetry is server-written, per cleaner/device and visibly last-known; private scheduled checks enqueue deterministic owner/manager-only unresolved-photo notices and recheck resolution before delivery, so offline devices never imply completion.
+- Turno property opt-in and manual appointment confirmation are independent of Google transfer; Google setup remains informational until real OAuth is authorized, so no control can simulate a transfer.
+- ReliablePhoto handles thumbnail/full-size failures without changing originals; photo URL caches are evicted on display failures, and account changes stop queues before clearing local originals and private navigation caches.

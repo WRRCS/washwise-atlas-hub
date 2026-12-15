@@ -1079,14 +1079,14 @@ function PropertiesTab({ clientId, spec, onSpecSaved }: { clientId: string; spec
   const [editing, setEditing] = useState<ClientProperty | null>(null);
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const empty = { label: "", address: "", notes: "", is_primary: false, property_type: "", service_frequency: "", pricing_type: "hourly" as PricingType, priceStr: "", sop: "", sop_id: "", default_service_type_id: "" };
+  const empty = { label: "", address: "", notes: "", is_primary: false, requires_turno_photo_upload: false, property_type: "", service_frequency: "", pricing_type: "hourly" as PricingType, priceStr: "", sop: "", sop_id: "", default_service_type_id: "" };
   const [form, setForm] = useState(empty);
 
   const startAdd = () => { setForm(empty); setEditing(null); setNewService(null); setAdding(true); };
   const startEdit = (p: ClientProperty) => {
     setEditing(p);
     setForm({
-      label: p.label, address: p.address, notes: p.notes ?? "", is_primary: p.is_primary,
+      label: p.label, address: p.address, notes: p.notes ?? "", is_primary: p.is_primary, requires_turno_photo_upload: p.requires_turno_photo_upload,
       property_type: p.property_type ?? "", service_frequency: normalizeFrequency(p.service_frequency),
       pricing_type: pricingTypeOf(p),
       priceStr: p.price_cents != null ? String(p.price_cents / 100) : "",
@@ -1115,6 +1115,7 @@ function PropertiesTab({ clientId, spec, onSpecSaved }: { clientId: string; spec
           address: form.address.trim(),
           notes: form.notes.trim() || undefined,
           is_primary: form.is_primary,
+          requires_turno_photo_upload: form.requires_turno_photo_upload,
           property_type: form.property_type.trim() || undefined,
           service_frequency: form.service_frequency.trim() || undefined,
           price_cents: form.priceStr.trim() !== "" ? Math.round((parseFloat(form.priceStr) || 0) * 100) : null,
@@ -1279,6 +1280,10 @@ function PropertiesTab({ clientId, spec, onSpecSaved }: { clientId: string; spec
           <FieldRow label="Property notes">
             <Textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Door code, parking, rooms excluded…" />
           </FieldRow>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.requires_turno_photo_upload} onChange={(e) => setForm({ ...form, requires_turno_photo_upload: e.target.checked })} />
+            Requires Turno Photo Upload
+          </label>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={cancel}>Cancel</Button>
             <Button type="submit" size="sm" className="bg-brand text-brand-foreground hover:opacity-90">

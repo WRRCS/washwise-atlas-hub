@@ -190,8 +190,12 @@ function RootComponent() {
         void queryClient.cancelQueries();
         queryClient.clear();
         window.localStorage.removeItem("atlas-offline-cache");
-        // Photos still waiting to send must not survive an account change.
-        void import("@/lib/photo-outbox").then((m) => m.clearOutbox()).catch(() => {});
+        if ('caches' in window) void caches.keys().then(keys=>Promise.all(keys.filter(key=>key==='atlas-pages'||key===`workbox-runtime-${window.location.origin}/`).map(key=>caches.delete(key))));
+        // Stop old queues and finish outstanding local writes before clearing their originals.
+        void import("@/lib/photo-upload-queue").then(async m=>{
+          await m.disposeAllPhotoQueues();
+          await (await import("@/lib/photo-outbox")).clearOutbox();
+        }).catch(() => {});
       }
       previousUser = userId;
       setIdentity(userId);

@@ -575,6 +575,27 @@
       "when": 1797274088110,
       "tag": "0081_system_auto_clock_out",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797319196651,
+      "tag": "0082_photo_sync_status_and_turno_property_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1797319537609,
+      "tag": "0083_deduplicated_unresolved_photo_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797319850723,
+      "tag": "0084_snapshot_photo_capture_property",
+      "breakpoints": true
     }
   ]
 }

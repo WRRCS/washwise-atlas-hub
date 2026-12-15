@@ -12,6 +12,7 @@ export function reuseSignedUrls<T extends SignedPhotoUrls>(rows: T[], cache: Map
   const seen = new Set<string>();
   const out = rows.map(row => {
     seen.add(row.id);
+    if (!row.url) { cache.delete(row.id); return row; }
     const hit = cache.get(row.id);
     if (hit && hit.storage_path === row.storage_path && now - hit.at < PHOTO_URL_REUSE_MS && hit.url) {
       return { ...row, url: hit.url, thumb_url: hit.thumb_url ?? row.thumb_url };

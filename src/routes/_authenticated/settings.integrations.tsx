@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Copy, Check, Link2, Building2, CreditCard, Wallet, Globe, Home, RefreshCw, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/settings/integrations")({
+  head: () => ({ meta: [{title:"Business integrations | WRRCS"},{name:"description",content:"Manage WRRCS business services and Google Photos setup."},{property:"og:title",content:"Business integrations | WRRCS"},{property:"og:description",content:"Manage WRRCS business services and Google Photos setup."},{property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}] }),
   component: IntegrationsPage,
   errorComponent: ({ error }) => <div className="p-8 text-sm text-destructive">{(error as Error).message}</div>,
 });
@@ -65,6 +66,20 @@ function IntegrationsPage() {
     <>
       <PageHeader title="Integrations" subtitle="Connect WRRCS.com to your other business tools" />
       <div className="max-w-5xl mx-auto w-full px-6 md:px-8 py-8 space-y-4">
+        <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 space-y-2">
+          <h3 className="font-medium">Google Photos · Setup required</h3>
+          <p className="text-sm text-muted-foreground">Business account: threechicksllc@gmail.com. No account is connected and no photos are transferred automatically.</p>
+          <ol className="list-decimal ml-5 space-y-1 text-sm">
+            <li>Create a Google Cloud project and enable the Photos Library API.</li>
+            <li>Configure Google Auth Platform branding and an External audience. Add threechicksllc@gmail.com as a test user.</li>
+            <li>Add Photos append-only and read-only app-created-data scopes.</li>
+            <li>Create a Web application OAuth client. Use the exact authorized redirect URL provided by the secure connection setup; do not guess it.</li>
+            <li>Complete secure authorization with the business account. Keep the client secret out of chat.</li>
+            <li>For a lasting connection, move beyond Testing and complete Google's required verification. Testing refresh tokens can expire after seven days.</li>
+          </ol>
+          <p className="text-xs text-muted-foreground">WRRCS can create and manage its own albums, not your existing personal library. Images count toward Google storage and transfers consume WRRCS processing and data usage. Live sending remains unavailable until authorization and transfer testing are complete.</p>
+          <a className="text-sm text-brand underline" href="https://developers.google.com/photos/library/guides/get-started" target="_blank" rel="noreferrer">Google Photos configuration guide</a>
+        </div>
         {providers.map((p) => {
           const row = byProvider.get(p);
           const meta = META[p];

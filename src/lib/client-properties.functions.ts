@@ -17,6 +17,7 @@ export type ClientProperty = {
   pricing_type: string | null;
   sop: string | null;
   sop_id: string | null;
+  requires_turno_photo_upload: boolean;
 };
 
 export const listClientProperties = createServerFn({ method: "POST" })
@@ -25,7 +26,7 @@ export const listClientProperties = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ClientProperty[]> => {
     const { data: rows, error } = await context.supabase
       .from("client_properties")
-      .select("id, client_id, label, address, notes, is_primary, is_active, property_type, default_service_type_id, service_frequency, price_cents, pricing_type, sop, sop_id")
+      .select("id, client_id, label, address, notes, is_primary, is_active, property_type, default_service_type_id, service_frequency, price_cents, pricing_type, sop, sop_id, requires_turno_photo_upload")
       .eq("client_id", data.client_id)
       .eq("is_active", true)
       .order("is_primary", { ascending: false })
@@ -49,6 +50,7 @@ const upsertSchema = z.object({
   pricing_type: z.enum(["hourly", "flat"]).nullable().optional(),
   sop: z.string().trim().max(12000).optional(),
   sop_id: z.string().uuid().nullable().optional(),
+  requires_turno_photo_upload: z.boolean().optional(),
 });
 
 export const upsertClientProperty = createServerFn({ method: "POST" })
@@ -81,6 +83,7 @@ export const upsertClientProperty = createServerFn({ method: "POST" })
         ...(data.pricing_type !== undefined ? { pricing_type: data.pricing_type } : {}),
         sop: data.sop || null,
         ...(data.sop_id !== undefined ? { sop_id: data.sop_id } : {}),
+        ...(data.requires_turno_photo_upload !== undefined ? { requires_turno_photo_upload: data.requires_turno_photo_upload } : {}),
         ...(data.default_service_type_id !== undefined ? { default_service_type_id: data.default_service_type_id } : {}),
         })
         .eq("id", data.id);
@@ -103,6 +106,7 @@ export const upsertClientProperty = createServerFn({ method: "POST" })
         ...(data.pricing_type !== undefined ? { pricing_type: data.pricing_type } : {}),
         sop: data.sop || null,
         ...(data.sop_id !== undefined ? { sop_id: data.sop_id } : {}),
+        ...(data.requires_turno_photo_upload !== undefined ? { requires_turno_photo_upload: data.requires_turno_photo_upload } : {}),
         ...(data.default_service_type_id !== undefined ? { default_service_type_id: data.default_service_type_id } : {}),
       })
       .select("id").single();

@@ -137,10 +137,10 @@ describe("kept-photo keys and expiry", () => {
     expect(outboxScope("u1", "j1")).toBe("u1:j1");
     expect(outboxScope("u1", "j1", "leaving")).toBe("u1:j1:leaving");
   });
-  it("drops kept photos older than a week so the phone cannot fill up", () => {
+  it("retains unsynchronized photos even after a week", () => {
     const now = Date.now();
     expect(isOutboxRecordExpired({ createdAt: now - OUTBOX_MAX_AGE_MS + 1000 }, now)).toBe(false);
-    expect(isOutboxRecordExpired({ createdAt: now - OUTBOX_MAX_AGE_MS - 1000 }, now)).toBe(true);
+    expect(isOutboxRecordExpired({ createdAt: now - OUTBOX_MAX_AGE_MS - 1000 }, now)).toBe(false);
   });
 });
 

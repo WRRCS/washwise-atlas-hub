@@ -295,7 +295,7 @@ export const getJob = createServerFn({ method: "POST" })
     // Everyone sees the schedule, but only assigned cleaners (and owners/managers) may open an appointment.
     const [{ data: reviewer, error: reviewerError }, { data: assignedLinks, error: linkError }] = await Promise.all([
       context.supabase.rpc("is_owner_or_manager" as never),
-      context.supabase.from("job_employees").select("employee_id, scheduled_start, scheduled_end").eq("job_id", data.id),
+      context.supabase.from("job_employees").select("id, employee_id, scheduled_start, scheduled_end").eq("job_id", data.id),
     ]);
     if (reviewerError) throw new Error(reviewerError.message);
     if (linkError) throw new Error(linkError.message);
@@ -428,6 +428,7 @@ export const getJob = createServerFn({ method: "POST" })
 
     return {
       ...job,
+      capture_assignment_id: ownLink?.id ?? null,
       sop: sopRows,
       sopByEmployee,
       client: jobClient,
