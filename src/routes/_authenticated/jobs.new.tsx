@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { createJob } from "@/lib/jobs.functions";
+import { ClientPicker } from "@/components/client-picker";
 import { listClients, listServiceTypes, listEmployees } from "@/lib/entities.functions";
 import { listClientProperties } from "@/lib/client-properties.functions";
 import { PropertyTypeField } from "@/components/property-type-field";
@@ -150,10 +151,7 @@ function NewJob() {
         <form onSubmit={onSubmit} className="space-y-5 bg-card p-6 rounded-xl ring-1 ring-black/5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Field label="Client">
-              <select value={clientId} onChange={(e) => { setClientId(e.target.value); setPropertyId(""); setTypeDraft({ key: "", value: "" }); }} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
-                <option value="">Select…</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{[c.first_name, c.last_name].filter(Boolean).join(" ")}</option>)}
-              </select>
+              <ClientPicker clients={clients} value={clientId} onChange={(id) => { setClientId(id); setPropertyId(""); setTypeDraft({ key: "", value: "" }); }} />
             </Field>
             <Field label={properties.length > 1 ? "Location" : "Service address"}>
               {properties.length > 0 ? (

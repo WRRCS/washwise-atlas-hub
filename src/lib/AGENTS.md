@@ -19,3 +19,4 @@
 - Photo sync telemetry is server-written, per cleaner/device and visibly last-known; private scheduled checks enqueue deterministic owner/manager-only unresolved-photo notices and recheck resolution before delivery, so offline devices never imply completion.
 - Turno property opt-in and manual appointment confirmation are independent of Google transfer; Google setup remains informational until real OAuth is authorized, so no control can simulate a transfer.
 - ReliablePhoto handles thumbnail/full-size failures without changing originals; photo URL caches are evicted on display failures, and account changes stop queues before clearing local originals and private navigation caches.
+- Scheduling client choices come only from ClientPicker/client-picker.ts, classified by clients.is_active exactly like the Clients tabs (strict true/false, never "all"), so new job forms cannot drift from the Clients page.

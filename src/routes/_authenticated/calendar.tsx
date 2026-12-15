@@ -44,6 +44,8 @@ import { RecurrenceFields, defaultRecurrence, effectiveStartDate, recurrenceEndV
 import { JobDetailView } from "./jobs.$jobId";
 import { canOpenAppointment } from "@/lib/appointment-access";
 import { PropertyTypeField } from "@/components/property-type-field";
+import { ClientPicker } from "@/components/client-picker";
+import { schedulableClients } from "@/lib/client-picker";
 import { getScheduleTeamOrder, saveScheduleTeamOrder } from "@/lib/schedule-order.functions";
 import { applyTeamOrder, moveTeamMember } from "@/lib/schedule-order";
 import { selectedPropertyType, defaultServiceTypeId, serviceDefaultOverridden, type PropertyTypeDraft } from "@/lib/property-type";
@@ -1428,7 +1430,7 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
   const propertyType = selectedPropertyType(typeKey, selectedProperty?.property_type, typeDraft);
   const selectedClient = clients.find((c: any) => c.id === clientId);
   const mainAddress: string = (selectedClient?.service_address ?? "").trim();
-  const propertyOptions = useMemo(() => schedulePropertyOptions(clients, locations), [clients, locations]);
+  const propertyOptions = useMemo(() => schedulePropertyOptions(schedulableClients(clients, clientId), locations), [clients, locations, clientId]);
   const selectedPropertyValue = clientId && propertyId ? schedulePropertyValue(clientId, propertyId) : "";
   useEffect(() => {
     if (!clientId || !propsLoaded) return;
@@ -1598,10 +1600,7 @@ function NewJobDialog({ date, employeeId, locations, locationsLoaded, onClose, o
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Client">
-            <select aria-label="Client" value={clientId} onChange={(e) => { setClientId(e.target.value); setPropertyId(""); setTypeDraft({ key: "", value: "" }); setAddingProp(false); }} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
-              <option value="">Select…</option>
-              {clients.map((c: any) => <option key={c.id} value={c.id}>{[c.first_name, c.last_name].filter(Boolean).join(" ")}</option>)}
-            </select>
+            <ClientPicker clients={clients} value={clientId} onChange={(id) => { setClientId(id); setPropertyId(""); setTypeDraft({ key: "", value: "" }); setAddingProp(false); }} />
           </Field>
           <Field label="Service">
             <select value={serviceId} onChange={(e) => onSelectService(e.target.value)} className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm">
