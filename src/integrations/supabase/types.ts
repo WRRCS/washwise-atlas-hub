@@ -3431,6 +3431,7 @@ export type Database = {
           default_price_cents: number
           description: string | null
           id: string
+          is_taxable: boolean
           kind: Database["public"]["Enums"]["service_kind"]
           name: string
           sop_steps: NonNullable<Json>
@@ -3445,6 +3446,7 @@ export type Database = {
           default_price_cents?: number
           description?: string | null
           id?: string
+          is_taxable?: boolean
           kind: Database["public"]["Enums"]["service_kind"]
           name: string
           sop_steps?: NonNullable<Json>
@@ -3458,6 +3460,7 @@ export type Database = {
           default_price_cents?: number
           description?: string | null
           id?: string
+          is_taxable?: boolean
           kind?: Database["public"]["Enums"]["service_kind"]
           name?: string
           sop_steps?: NonNullable<Json>
@@ -4461,7 +4464,10 @@ export type Database = {
           clean_date: string | null
           client_id: string | null
           created_at: string
+          distribution_status: string
+          eligible_employee_ids: string[]
           employee_id: string | null
+          employee_released: boolean
           id: string
           invoice_id: string | null
           job_id: string | null
@@ -4469,9 +4475,15 @@ export type Database = {
           paid: boolean
           paid_out_date: string | null
           payment_id: string | null
+          payment_method: string | null
+          payroll_period_start: string | null
+          property_name: string | null
           received_date: string | null
+          released_at: string | null
+          released_by: string | null
           source: string
           tenant_id: string
+          total_tip_cents: number | null
           updated_at: string
         }
         ComputedFields: never
@@ -4480,7 +4492,10 @@ export type Database = {
           clean_date?: string | null
           client_id?: string | null
           created_at?: string
+          distribution_status?: string
+          eligible_employee_ids?: string[]
           employee_id?: string | null
+          employee_released?: boolean
           id?: string
           invoice_id?: string | null
           job_id?: string | null
@@ -4488,9 +4503,15 @@ export type Database = {
           paid?: boolean
           paid_out_date?: string | null
           payment_id?: string | null
+          payment_method?: string | null
+          payroll_period_start?: string | null
+          property_name?: string | null
           received_date?: string | null
+          released_at?: string | null
+          released_by?: string | null
           source?: string
           tenant_id: string
+          total_tip_cents?: number | null
           updated_at?: string
         }
         Update: {
@@ -4498,7 +4519,10 @@ export type Database = {
           clean_date?: string | null
           client_id?: string | null
           created_at?: string
+          distribution_status?: string
+          eligible_employee_ids?: string[]
           employee_id?: string | null
+          employee_released?: boolean
           id?: string
           invoice_id?: string | null
           job_id?: string | null
@@ -4506,9 +4530,15 @@ export type Database = {
           paid?: boolean
           paid_out_date?: string | null
           payment_id?: string | null
+          payment_method?: string | null
+          payroll_period_start?: string | null
+          property_name?: string | null
           received_date?: string | null
+          released_at?: string | null
+          released_by?: string | null
           source?: string
           tenant_id?: string
+          total_tip_cents?: number | null
           updated_at?: string
         }
         Relationships: [
@@ -4545,6 +4575,13 @@ export type Database = {
             columns: ["payment_id"]
             isOneToOne: false
             referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tips_released_by_fkey"
+            columns: ["released_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -4942,6 +4979,15 @@ export type Database = {
           _visit: string
         }
         Returns: Json
+      }
+      admin_set_tip_allocations: {
+        Args: {
+          _admin_note?: string
+          _amount_cents: number[]
+          _employee_ids: string[]
+          _payment_id: string
+        }
+        Returns: number
       }
       can_view_client_specs: { Args: { _client_id: string }; Returns: boolean }
       claim_employee_reminder: {

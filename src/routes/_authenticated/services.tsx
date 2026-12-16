@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Pencil, Trash2, Clock } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import {
   listServiceTypes, createServiceType, updateServiceType, deleteServiceType,
 } from "@/lib/entities.functions";
@@ -42,6 +43,7 @@ type ServiceType = {
   description: string | null;
   color: string;
   active: boolean;
+  is_taxable: boolean;
 };
 
 type FormState = {
@@ -51,6 +53,7 @@ type FormState = {
   minutes: string;
   description: string;
   color: string;
+  is_taxable: boolean;
 };
 
 const EMPTY: FormState = {
@@ -59,6 +62,7 @@ const EMPTY: FormState = {
   minutes: "0",
   description: "",
   color: "#6366f1",
+  is_taxable: false,
 };
 
 function ServicesPage() {
@@ -80,6 +84,7 @@ function ServicesPage() {
       minutes: String(s.default_duration_minutes % 60),
       description: s.description ?? "",
       color: s.color,
+      is_taxable: s.is_taxable,
     });
     setOpen(true);
   };
@@ -97,6 +102,7 @@ function ServicesPage() {
         default_duration_minutes: duration,
         description: form.description,
         color: form.color,
+        is_taxable: form.is_taxable,
       };
       if (form.id) {
         await updateFn({ data: { ...payload, id: form.id } });
@@ -155,6 +161,7 @@ function ServicesPage() {
                       <Clock className="size-3.5" />
                       {formatDuration(s.default_duration_minutes)}
                     </span>
+                    <span>{s.is_taxable ? "Tax setting enabled" : "No default sales tax"}</span>
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(s)}>
@@ -201,6 +208,13 @@ function ServicesPage() {
             <div>
               <Label htmlFor="desc">Description</Label>
               <Textarea id="desc" rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </div>
+            <div className="flex items-start gap-3 rounded-lg border border-border/60 p-3">
+              <Switch id="service-taxable" checked={form.is_taxable} onCheckedChange={(is_taxable) => setForm({ ...form, is_taxable })} />
+              <div>
+                <Label htmlFor="service-taxable">Taxable service or product</Label>
+                <p className="mt-1 text-xs text-muted-foreground">Off for ordinary janitorial cleaning. Invoices still start at 0% tax unless you enter a rate.</p>
+              </div>
             </div>
             <div>
               <Label htmlFor="color">Color</Label>

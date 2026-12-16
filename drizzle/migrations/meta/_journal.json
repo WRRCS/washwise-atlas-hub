@@ -631,6 +631,34 @@
       "when": 1797379425404,
       "tag": "0089_fix_photo_upload_alert_check",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797398611831,
+      "tag": "0090_private_released_tips_payroll_and_service_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797398641499,
+      "tag": "0091_exclude_managers_from_tip_splits",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797398703839,
+      "tag": "0092_fix_tip_eligibility_empty_owner_manager_pools",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797398995617,
+      "tag": "0093_admin_correct_payment_tip_allocations",
+      "breakpoints": true
     }
   ]
 }

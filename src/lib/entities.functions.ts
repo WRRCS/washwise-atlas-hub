@@ -435,7 +435,7 @@ export const listServiceTypes = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("service_types")
-      .select("id, kind, name, default_duration_minutes, default_price_cents, description, color, active")
+      .select("id, kind, name, default_duration_minutes, default_price_cents, description, color, active, is_taxable")
       .order("name");
     if (error) throw new Error(error.message);
     return data ?? [];
@@ -446,6 +446,7 @@ const serviceTypeSchema = z.object({
   default_duration_minutes: z.coerce.number().int().positive().max(24 * 60),
   description: z.string().trim().max(500).optional(),
   color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1"),
+  is_taxable: z.boolean().default(false),
 });
 
 export const createServiceType = createServerFn({ method: "POST" })
@@ -464,6 +465,7 @@ export const createServiceType = createServerFn({ method: "POST" })
         default_price_cents: 0,
         description: data.description || null,
         color: data.color,
+        is_taxable: data.is_taxable,
         active: true,
       })
       .select("id").single();
@@ -482,6 +484,7 @@ export const updateServiceType = createServerFn({ method: "POST" })
         default_duration_minutes: data.default_duration_minutes,
         description: data.description || null,
         color: data.color,
+        is_taxable: data.is_taxable,
       })
       .eq("id", data.id);
     if (error) throw new Error(error.message);

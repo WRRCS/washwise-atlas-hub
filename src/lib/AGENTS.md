@@ -1,5 +1,9 @@
 # src/lib notes
 
+- InvoiceEditor notifies its parent after successful persistence so same-invoice navigation exits edit mode; the send search flag opens confirmation only, never sends email.
+- Invoice numbers come only from next_invoice_number(tenant, invoice date): invoice-date year plus a per-year sequence from 1001; callers pass the issue date so years roll over. Tenant prefix/series columns are deprecated.
+- Payment-derived tips stay admin-only until an authorized manager releases each allocation; eligibility comes from recorded work rather than schedule assignment, owners and managers are excluded by role, and ambiguous work records stay Needs Review instead of guessing.
+
 - Independent drive edits use admin_correct_drive exclusions, never modify punches/visits; timesheet_paid_segments is the shared adjusted paid-time source for day/week, reports and payroll, so recalculation cannot recreate excluded gaps or double count lunch.
 - Drive = a visit's left_at to the same cleaner's next arrived_at on the same LA date; clock time outside visits/drives counts as other only on the clock's start day, so a clock left open overnight never becomes paid drive hours (it stays flagged as a multi-day/open record).
 

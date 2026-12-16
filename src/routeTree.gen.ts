@@ -37,6 +37,7 @@ import { Route as AuthenticatedTeamRouteImport } from './routes/_authenticated/t
 import { Route as AuthenticatedTimeOffRouteImport } from './routes/_authenticated/time-off'
 import { Route as AuthenticatedTimesheetRouteImport } from './routes/_authenticated/timesheet'
 import { Route as AuthenticatedTipsRouteImport } from './routes/_authenticated/tips'
+import { Route as AuthenticatedTipsPayrollRouteImport } from './routes/_authenticated/tips-payroll'
 import { Route as AuthenticatedTrainingRouteImport } from './routes/_authenticated/training'
 import { Route as AuthenticatedVoiceRouteImport } from './routes/_authenticated/voice'
 import { Route as PayInvoiceIdRouteImport } from './routes/pay.$invoiceId'
@@ -233,6 +234,12 @@ const AuthenticatedTipsRoute = AuthenticatedTipsRouteImport.update({
   path: '/tips',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedTipsPayrollRoute =
+  AuthenticatedTipsPayrollRouteImport.update({
+    id: '/tips-payroll',
+    path: '/tips-payroll',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTrainingRoute = AuthenticatedTrainingRouteImport.update({
   id: '/training',
   path: '/training',
@@ -578,6 +585,7 @@ export interface FileRoutesByFullPath {
   '/time-off': typeof AuthenticatedTimeOffRoute
   '/timesheet': typeof AuthenticatedTimesheetRoute
   '/tips': typeof AuthenticatedTipsRoute
+  '/tips-payroll': typeof AuthenticatedTipsPayrollRoute
   '/training': typeof AuthenticatedTrainingRoute
   '/voice': typeof AuthenticatedVoiceRoute
   '/pay/$invoiceId': typeof PayInvoiceIdRoute
@@ -660,6 +668,7 @@ export interface FileRoutesByTo {
   '/time-off': typeof AuthenticatedTimeOffRoute
   '/timesheet': typeof AuthenticatedTimesheetRoute
   '/tips': typeof AuthenticatedTipsRoute
+  '/tips-payroll': typeof AuthenticatedTipsPayrollRoute
   '/training': typeof AuthenticatedTrainingRoute
   '/voice': typeof AuthenticatedVoiceRoute
   '/pay/$invoiceId': typeof PayInvoiceIdRoute
@@ -746,6 +755,7 @@ export interface FileRoutesById {
   '/_authenticated/time-off': typeof AuthenticatedTimeOffRoute
   '/_authenticated/timesheet': typeof AuthenticatedTimesheetRoute
   '/_authenticated/tips': typeof AuthenticatedTipsRoute
+  '/_authenticated/tips-payroll': typeof AuthenticatedTipsPayrollRoute
   '/_authenticated/training': typeof AuthenticatedTrainingRoute
   '/_authenticated/voice': typeof AuthenticatedVoiceRoute
   '/pay/$invoiceId': typeof PayInvoiceIdRoute
@@ -832,6 +842,7 @@ export interface FileRouteTypes {
     | '/time-off'
     | '/timesheet'
     | '/tips'
+    | '/tips-payroll'
     | '/training'
     | '/voice'
     | '/pay/$invoiceId'
@@ -914,6 +925,7 @@ export interface FileRouteTypes {
     | '/time-off'
     | '/timesheet'
     | '/tips'
+    | '/tips-payroll'
     | '/training'
     | '/voice'
     | '/pay/$invoiceId'
@@ -999,6 +1011,7 @@ export interface FileRouteTypes {
     | '/_authenticated/time-off'
     | '/_authenticated/timesheet'
     | '/_authenticated/tips'
+    | '/_authenticated/tips-payroll'
     | '/_authenticated/training'
     | '/_authenticated/voice'
     | '/pay/$invoiceId'
@@ -1284,6 +1297,13 @@ declare module '@tanstack/react-router' {
       path: '/tips'
       fullPath: '/tips'
       preLoaderRoute: typeof AuthenticatedTipsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tips-payroll': {
+      id: '/_authenticated/tips-payroll'
+      path: '/tips-payroll'
+      fullPath: '/tips-payroll'
+      preLoaderRoute: typeof AuthenticatedTipsPayrollRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/training': {
@@ -1772,6 +1792,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedTimeOffRoute: typeof AuthenticatedTimeOffRoute
   AuthenticatedTimesheetRoute: typeof AuthenticatedTimesheetRoute
   AuthenticatedTipsRoute: typeof AuthenticatedTipsRoute
+  AuthenticatedTipsPayrollRoute: typeof AuthenticatedTipsPayrollRoute
   AuthenticatedTrainingRoute: typeof AuthenticatedTrainingRoute
   AuthenticatedVoiceRoute: typeof AuthenticatedVoiceRoute
   AuthenticatedClientsClientIdRoute: typeof AuthenticatedClientsClientIdRoute
@@ -1813,6 +1834,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTimeOffRoute: AuthenticatedTimeOffRoute,
   AuthenticatedTimesheetRoute: AuthenticatedTimesheetRoute,
   AuthenticatedTipsRoute: AuthenticatedTipsRoute,
+  AuthenticatedTipsPayrollRoute: AuthenticatedTipsPayrollRoute,
   AuthenticatedTrainingRoute: AuthenticatedTrainingRoute,
   AuthenticatedVoiceRoute: AuthenticatedVoiceRoute,
   AuthenticatedClientsClientIdRoute: AuthenticatedClientsClientIdRoute,

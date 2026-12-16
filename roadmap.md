@@ -176,4 +176,5 @@
 
 ## Admin-only tips, weekly tip payroll report, sales tax settings (Dec 15)
 - [x] Audit of current tip and tax behaviour delivered in chat; nothing changed.
-- [ ] Build — waits on Leslie reviewing the audit and answering the open questions (employee visibility of payment tips, managers in the split, who counts as having performed the cleaning).
+- [x] Build private admin payment tips with explicit employee release, recorded-work eligibility, owner/manager exclusion, Needs Review/Pending Payroll/Paid, whole-distribution corrections, weekly payroll report/export, duplicate protection and per-service tax settings. Existing 18 manual cash tips remain paid, visible and $419.86 total; historical invoice tax remains 0. Full 450-test suite, focused lint/build and rolled-back database privacy/split/correction checks pass.
+- [ ] Signed-in desktop/mobile click-through of Tip tracker release, distribution correction, weekly payroll paid/export and Service Types tax switch — blocked: requesting-user session has no matching account and temporary test-user creation returns auth HTTP 500. No real tips, payments, tax settings or messages were changed by tests.

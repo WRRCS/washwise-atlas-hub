@@ -35,8 +35,6 @@
 - Property type uses client_properties as the source of truth, with an insert/property-change trigger saving missing types and snapshotting each new job; property edits never cascade into saved jobs. Scheduling drafts key to client/property; service type stays independent.
 - Timesheet corrections: employee-locked atomic RPCs (admin_correct_timesheet; admin_quick_edit_visit[_at_place]/admin_delete_visit move only matching paid edges; any-client moves reuse the day's job or create one), optimistic checks, append-only history; lunch never changes job status.
 - Cleaner training text lives only in src/lib/cleaner-training.json, shared by /training and the scripts/training PDF generators (one PDF per guide per language); screenshots/PDFs come from a temporary demo tenant, so real client data never appears.
-- InvoiceEditor notifies its parent after successful persistence so same-invoice navigation exits edit mode; the send search flag opens confirmation only, never sends email.
-- Invoice numbers come only from next_invoice_number(tenant, invoice date): invoice-date year plus a per-year sequence from 1001; callers pass the issue date so years roll over. Tenant prefix/series columns are deprecated.
 - Owner pay-rate edits write profiles through the signed-in owner client (the privileged-field trigger resets admin-client writes) and confirm via an admin read, because wage columns are not selectable by authenticated users.
 
 - Employee UI text uses useT/translateNow keyed by English source in the i18n.tsx UK dictionary; SOP text uses *_uk columns via usePick, so gaps fall back to English.
