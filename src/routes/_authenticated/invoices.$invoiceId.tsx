@@ -14,20 +14,23 @@ import { InvoicePhotosCard } from "@/components/invoice-photos-card";
 import { InvoiceEditor } from "@/components/invoice-editor";
 import { format } from "date-fns";
 import {
-  getInvoice, sendInvoice, previewInvoiceEmail, unsendInvoice, markInvoicePaid, cancelInvoice, deleteInvoice, setCardSurcharge, setInvoiceTerms, setInvoicePaymentOptions, setLineItemHours, setLineItemUnitPrice,
+  getInvoice, sendInvoice, previewInvoiceEmail, setCardSurcharge, setInvoiceTerms, setInvoicePaymentOptions, setLineItemHours, setLineItemUnitPrice,
 } from "@/lib/invoices.functions";
 import { PAYMENT_TERMS, termsLabel } from "@/lib/payment-terms";
-import { listInvoicePayments, recordManualPayment } from "@/lib/payments.functions";
-import { generateVenmoLink, markVenmoPaymentReceived } from "@/lib/venmo.functions";
-import { ArrowLeft, Send, Check, X, Wallet, CreditCard, Building2, HandCoins, Copy, ExternalLink, Undo2, Trash2, Pencil } from "lucide-react";
+import { listInvoicePayments } from "@/lib/payments.functions";
+import { generateVenmoLink } from "@/lib/venmo.functions";
+import { InvoiceActionsMenu, RecordPaymentDialog, type ActionInvoice } from "@/components/invoice-actions";
+import { STATUS_CLASS, STATUS_LABEL, displayStatus, paymentMethodLabel } from "@/lib/invoice-rules";
+import { ArrowLeft, Send, Check, Wallet, CreditCard, HandCoins, Copy, ExternalLink, Pencil } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/_authenticated/invoices/$invoiceId")({
-  validateSearch: (search: Record<string, unknown>): { send?: boolean } => ({
-    send: search.send === true || search.send === 1 || search.send === "1" ? true : undefined,
+  validateSearch: (search: Record<string, unknown>): { send?: boolean; edit?: boolean } => ({
+    send: search["send"] === true || search["send"] === 1 || search["send"] === "1" ? true : undefined,
+    edit: search["edit"] === true || search["edit"] === 1 || search["edit"] === "1" ? true : undefined,
   }),
   head: () => ({ meta: [
     { title: "Invoice details | WRRCS" },
@@ -41,15 +44,6 @@ export const Route = createFileRoute("/_authenticated/invoices/$invoiceId")({
   errorComponent: ({ error }) => <div className="p-8 text-sm text-destructive">{(error as Error).message}</div>,
 });
 
-const STATUS_STYLE: Record<string, string> = {
-  draft: "bg-muted text-muted-foreground",
-  sent: "bg-warning/15 text-warning",
-  paid: "bg-success/15 text-success",
-  overdue: "bg-destructive/10 text-destructive",
-  cancelled: "bg-muted text-muted-foreground line-through",
-  void: "bg-muted text-muted-foreground line-through",
-};
-
 function money(cents: number | null | undefined) {
   return `$${((cents ?? 0) / 100).toFixed(2)}`;
 }
@@ -60,14 +54,11 @@ function fullName(c: { first_name: string | null; last_name: string | null } | n
 
 function InvoiceDetailPage() {
   const { invoiceId } = Route.useParams();
-  const { send: sendParam } = Route.useSearch();
+  const { send: sendParam, edit: editParam } = Route.useSearch();
   const qc = useQueryClient();
   const getFn = useServerFn(getInvoice);
   const sendFn = useServerFn(sendInvoice);
-  const unsendFn = useServerFn(unsendInvoice);
-  const paidFn = useServerFn(markInvoicePaid);
-  const cancelFn = useServerFn(cancelInvoice);
-  const deleteFn = useServerFn(deleteInvoice);
+  const [payOpen, setPayOpen] = useState(false);
   const navigate = useNavigate();
   const [sendOpen, setSendOpen] = useState(false);
   const [sendTo, setSendTo] = useState("");
@@ -105,11 +96,12 @@ function InvoiceDetailPage() {
 
   // Consume the send request so canceling and editing again can reopen confirmation.
   useEffect(() => {
-    if (sendParam && inv?.status === "draft") {
-      openReview(inv.client?.email ?? "");
-      void navigate({ to: "/invoices/$invoiceId", params: { invoiceId }, search: {}, replace: true });
-    }
-  }, [sendParam, inv?.id, inv?.status, invoiceId, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!inv || (!sendParam && !editParam)) return;
+    const open = inv.status === "draft" || inv.status === "sent" || inv.status === "overdue";
+    if (sendParam && open && !(inv as any).archived_at) openReview(inv.client?.email ?? "");
+    if (editParam && inv.status === "draft") setEditing(true);
+    void navigate({ to: "/invoices/$invoiceId", params: { invoiceId }, search: {}, replace: true });
+  }, [sendParam, editParam, inv?.id, inv?.status, invoiceId, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["invoice", invoiceId] });
@@ -119,7 +111,17 @@ function InvoiceDetailPage() {
   if (isLoading) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>;
   if (!inv) return <div className="p-8 text-sm text-muted-foreground">Invoice not found.</div>;
 
-  const canEdit = inv.status === "draft";
+  const canEdit = inv.status === "draft" && !(inv as any).archived_at;
+  const shown = displayStatus(inv as any);
+  const clientPrefs = inv.client as any;
+  const actionInvoice: ActionInvoice = {
+    id: inv.id, number: inv.number, status: inv.status, archived_at: (inv as any).archived_at ?? null,
+    total_cents: inv.total_cents, balance_cents: (inv as any).balance_cents ?? 0, surcharge_cents: inv.surcharge_cents,
+    issue_date: inv.issue_date, bundle_month: inv.bundle_month, payment_terms_days: inv.payment_terms_days,
+    client_name: fullName(inv.client),
+    preferred_method: clientPrefs?.preferred_payment_method ?? (clientPrefs?.pays_by_check ? "check" : null),
+  };
+  const canPay = (canEdit || inv.status === "sent" || inv.status === "overdue") && actionInvoice.balance_cents > 0;
   const jobLines = inv.line_items.filter((li: any) => li.job_id);
   const editableLines = inv.line_items.filter((li: any) => !li.job_id);
 
@@ -182,7 +184,7 @@ function InvoiceDetailPage() {
     <>
       <PageHeader
         title={inv.number}
-        subtitle={`${fullName(inv.client)} · ${inv.status}`}
+        subtitle={`${fullName(inv.client)} · ${STATUS_LABEL[shown]}`}
         action={
           <Link to="/invoices" className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1">
             <ArrowLeft className="size-4" /> Back
@@ -238,11 +240,19 @@ function InvoiceDetailPage() {
           </div>
           <div className="space-y-1 md:text-right">
             <p className="text-xs text-muted-foreground uppercase tracking-wider">Status</p>
-            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${STATUS_STYLE[inv.status] ?? "bg-muted"}`}>
-              {inv.status}
+            <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_CLASS[shown]}`}>
+              {STATUS_LABEL[shown]}
             </span>
+            {(inv as any).sent_method === "marked" && inv.sent_at && (
+              <p className="text-xs text-muted-foreground">
+                Marked as sent{(inv as any).sent_by_name ? ` by ${(inv as any).sent_by_name}` : ""} on {format(new Date(inv.sent_at), "PP p")} — nothing was sent to the client
+              </p>
+            )}
             <p className="text-xs text-muted-foreground uppercase tracking-wider mt-3">Total</p>
             <p className="text-2xl font-medium tabular-nums">{money(inv.total_cents || inv.amount_cents)}</p>
+            {inv.status !== "draft" && (
+              <p className="text-sm text-muted-foreground">Balance <span className="font-medium text-foreground tabular-nums">{money((inv as any).balance_cents)}</span></p>
+            )}
             {inv.cleanings_count ? (
               <p className="text-xs text-muted-foreground">{inv.cleanings_count} cleanings bundled</p>
             ) : null}
@@ -303,7 +313,7 @@ function InvoiceDetailPage() {
               )}
               {inv.surcharge_cents > 0 && (
                 <tr>
-                  <td colSpan={3} className="px-4 py-2 text-right text-muted-foreground">Card surcharge (3% + $0.30)</td>
+                  <td colSpan={3} className="px-4 py-2 text-right text-muted-foreground">Credit card surcharge</td>
                   <td className="px-4 py-2 text-right tabular-nums">{money(inv.surcharge_cents)}</td>
                 </tr>
               )}
@@ -321,7 +331,7 @@ function InvoiceDetailPage() {
             <Switch
               id="card-surcharge"
               checked={inv.card_surcharge}
-              disabled={!canEdit}
+              disabled={!canEdit || (!(inv as any).surcharge_available && !inv.card_surcharge)}
               onCheckedChange={async (v) => {
                 try {
                   await toggleFn({ data: { id: inv.id, enabled: v } });
@@ -333,7 +343,7 @@ function InvoiceDetailPage() {
               }}
             />
             <Label htmlFor="card-surcharge" className="text-sm">
-              Add card surcharge <span className="text-muted-foreground">(3% + $0.30 if paying by card)</span>
+              Credit card surcharge <span className="text-muted-foreground">{(inv as any).surcharge_available ? "(3% when paying by credit card)" : "(3% — switched off until verified)"}</span>
             </Label>
           </div>
           <div className="flex items-center gap-4">
@@ -358,12 +368,7 @@ function InvoiceDetailPage() {
             ))}
           </div>
           <div className="flex gap-2">
-            {inv.status === "draft" && (
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <Pencil className="size-4 mr-1.5" /> Edit
-              </Button>
-            )}
-            {inv.status === "draft" && (
+            {canEdit && (
               <Button
                 onClick={() => openReview(inv.client?.email ?? "")}
                 className="bg-brand text-brand-foreground hover:opacity-90"
@@ -371,55 +376,19 @@ function InvoiceDetailPage() {
                 <Send className="size-4 mr-1.5" /> Review &amp; send
               </Button>
             )}
-            {(inv.status === "sent" || inv.status === "overdue") && (
-              <Button
-                variant="outline"
-                onClick={async () => {
-                  if (!confirm("Un-send this invoice? It goes back to draft and the client can no longer see or pay it.")) return;
-                  try { await unsendFn({ data: { id: inv.id } }); toast.success("Invoice un-sent"); refresh(); }
-                  catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                }}
-              >
-                <Undo2 className="size-4 mr-1.5" /> Un-send
+            {canPay && (
+              <Button variant="outline" onClick={() => setPayOpen(true)}>
+                <HandCoins className="size-4 mr-1.5" /> Record payment
               </Button>
             )}
-            {(inv.status === "sent" || inv.status === "overdue") && (
-              <Button
-                onClick={async () => {
-                  try { await paidFn({ data: { id: inv.id } }); toast.success("Marked paid"); refresh(); }
-                  catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                }}
-              >
-                <Check className="size-4 mr-1.5" /> Mark paid
-              </Button>
-            )}
-            {inv.status !== "paid" && inv.status !== "cancelled" && (
-              <Button
-                variant="ghost"
-                onClick={async () => {
-                  if (!confirm("Cancel this invoice?")) return;
-                  try { await cancelFn({ data: { id: inv.id } }); toast.success("Cancelled"); refresh(); }
-                  catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-                }}
-              >
-                <X className="size-4 mr-1.5" /> Cancel
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              className="text-destructive hover:text-destructive"
-              onClick={async () => {
-                if (!confirm(`Delete invoice ${inv.number} permanently? This can't be undone.`)) return;
-                try {
-                  await deleteFn({ data: { id: inv.id } });
-                  toast.success("Invoice deleted");
-                  qc.invalidateQueries({ queryKey: ["invoices"] });
-                  navigate({ to: "/invoices" });
-                } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-              }}
-            >
-              <Trash2 className="size-4 mr-1.5" /> Delete
-            </Button>
+            <InvoiceActionsMenu
+              invoice={actionInvoice}
+              label="More actions"
+              onEdit={() => setEditing(true)}
+              onSendEmail={() => openReview(inv.client?.email ?? "")}
+              onDeleted={() => navigate({ to: "/invoices" })}
+            />
+            <RecordPaymentDialog invoice={actionInvoice} open={payOpen} onOpenChange={setPayOpen} />
           </div>
         </div>
 
@@ -549,18 +518,11 @@ function InvoiceDetailPage() {
 function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId: string; status: string; totalCents: number; onPaid: () => void }) {
   const qc = useQueryClient();
   const listPayFn = useServerFn(listInvoicePayments);
-  const manualFn = useServerFn(recordManualPayment);
   const venmoLinkFn = useServerFn(generateVenmoLink);
-  const venmoPaidFn = useServerFn(markVenmoPaymentReceived);
-  const [placeholder, setPlaceholder] = useState<null | "ach">(null);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [method, setMethod] = useState<"cash" | "check" | "other">("cash");
-  const [note, setNote] = useState("");
   const [venmoOpen, setVenmoOpen] = useState(false);
   const [venmoLink, setVenmoLink] = useState<string | null>(null);
   const [venmoTest, setVenmoTest] = useState(false);
   const [venmoBusy, setVenmoBusy] = useState(false);
-  const [venmoNote, setVenmoNote] = useState("");
   const [cardConfirm, setCardConfirm] = useState<null | "copy" | "open">(null);
 
   const { data: payments = [] } = useQuery({
@@ -569,7 +531,7 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
   });
 
   const isPaid = status === "paid";
-  const isCancelled = status === "cancelled";
+  const isCancelled = status === "cancelled" || status === "void";
 
   // The client link includes the invoice's private code (staff can read it; the public page requires it).
   const { data: payToken } = useQuery({
@@ -593,18 +555,6 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
     if (action === "open") window.open(payUrl, "_blank");
   };
 
-  const submitManual = async () => {
-    try {
-      await manualFn({ data: { invoice_id: invoiceId, method, note: note || undefined } });
-      toast.success("Payment recorded");
-      setManualOpen(false); setNote(""); setMethod("cash");
-      qc.invalidateQueries({ queryKey: ["invoice-payments", invoiceId] });
-      onPaid();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed");
-    }
-  };
-
   const openVenmo = async () => {
     setVenmoBusy(true);
     try {
@@ -623,28 +573,12 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
     toast.success("Venmo link copied");
   };
 
-  const markVenmoReceived = async () => {
-    try {
-      await venmoPaidFn({ data: { invoice_id: invoiceId, note: venmoNote || undefined } });
-      toast.success("Venmo payment recorded");
-      setVenmoOpen(false); setVenmoNote("");
-      qc.invalidateQueries({ queryKey: ["invoice-payments", invoiceId] });
-      onPaid();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed");
-    }
-  };
-
-  const providerCopy: Record<string, string> = {
-    ach: "ACH payments coming in Phase 2 via Stripe Financial Connections for low-fee bank transfers.",
-  };
-
   return (
     <>
       <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 space-y-4">
         <div>
           <h3 className="text-sm font-semibold">Payment links</h3>
-          <p className="text-xs text-muted-foreground">Send the client a way to pay, or record an offline payment.</p>
+          <p className="text-xs text-muted-foreground">Links your client can pay with, and the payments recorded so far. Use Record payment above for Venmo, check or cash you already received.</p>
         </div>
 
         {!isPaid && !isCancelled && (
@@ -668,12 +602,6 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
           <Button variant="outline" disabled={isPaid || isCancelled || venmoBusy} onClick={openVenmo}>
             <Wallet className="size-4 mr-1.5" /> {venmoBusy ? "…" : "Venmo"}
           </Button>
-          <Button variant="outline" disabled={isPaid || isCancelled} onClick={() => setPlaceholder("ach")}>
-            <Building2 className="size-4 mr-1.5" /> ACH
-          </Button>
-          <Button disabled={isPaid || isCancelled} onClick={() => setManualOpen(true)} className="bg-foreground text-background hover:opacity-90">
-            <HandCoins className="size-4 mr-1.5" /> Mark paid manually
-          </Button>
         </div>
 
 
@@ -683,10 +611,15 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
             <ul className="space-y-1.5">
               {payments.map((p) => (
                 <li key={p.id} className="flex items-center justify-between text-sm">
-                  <span className="capitalize">{p.provider}{p.note ? ` · ${p.note}` : ""}</span>
+                  <span>
+                    {paymentMethodLabel(p.method, p.provider)}{p.reference ? ` · ${p.reference}` : ""}{p.note ? ` · ${p.note}` : ""}
+                    {p.tip_cents > 0 ? ` · plus $${(p.tip_cents / 100).toFixed(2)} tip (kept separate)` : ""}
+                    {p.recorded_by_name ? ` · recorded by ${p.recorded_by_name}` : ""}
+                    {p.needs_review ? " · needs review" : ""}
+                  </span>
                   <span className="text-muted-foreground text-xs tabular-nums">
                     ${(p.amount_cents / 100).toFixed(2)} · {p.status}
-                    {p.processed_at && ` · ${format(new Date(p.processed_at), "MMM d")}`}
+                    {p.received_date ? ` · received ${p.received_date}` : p.processed_at ? ` · ${format(new Date(p.processed_at), "MMM d")}` : ""}
                   </span>
                 </li>
               ))}
@@ -713,18 +646,6 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!placeholder} onOpenChange={(o) => !o && setPlaceholder(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="capitalize">Pay with {placeholder}</DialogTitle>
-            <DialogDescription>{placeholder && providerCopy[placeholder]}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button onClick={() => setPlaceholder(null)}>Got it</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       <Dialog open={venmoOpen} onOpenChange={setVenmoOpen}>
         <DialogContent>
           <DialogHeader>
@@ -733,7 +654,7 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
               {venmoTest && <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">Test</span>}
             </DialogTitle>
             <DialogDescription>
-              Send this link to your client. Tapping it opens Venmo pre-filled with the invoice amount and number. When they pay you, come back here and click "Mark Venmo payment received".
+              Send this link to your client. Tapping it opens Venmo pre-filled with the invoice amount and number. When they pay you, close this and use Record payment.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -742,59 +663,13 @@ function PaymentLinksCard({ invoiceId, status, totalCents, onPaid }: { invoiceId
               <Button variant="outline" onClick={copyVenmoLink}><Copy className="size-4" /></Button>
               <Button variant="outline" onClick={() => venmoLink && window.open(venmoLink, "_blank")}><ExternalLink className="size-4" /></Button>
             </div>
-            <div>
-              <Label className="text-xs">Note (optional, e.g. Venmo transaction ID)</Label>
-              <input
-                value={venmoNote} onChange={(e) => setVenmoNote(e.target.value)}
-                placeholder="txn 1234567890"
-                className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-              />
-            </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setVenmoOpen(false)}>Close</Button>
-            <Button onClick={markVenmoReceived} className="bg-brand text-brand-foreground hover:opacity-90">
-              <Check className="size-4 mr-1.5" /> Mark Venmo payment received
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={manualOpen} onOpenChange={setManualOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Record manual payment</DialogTitle>
-            <DialogDescription>Log an offline payment received via cash, check, or another method.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs">Method</Label>
-              <div className="flex gap-2 mt-1">
-                {(["cash", "check", "other"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMethod(m)}
-                    className={`text-sm px-3 py-1.5 rounded-lg border capitalize ${method === m ? "border-brand bg-brand/5 text-brand" : "border-border"}`}
-                  >{m}</button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <Label className="text-xs">Note (optional)</Label>
-              <input
-                value={note} onChange={(e) => setNote(e.target.value)}
-                placeholder="Check #1042"
-                className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setManualOpen(false)}>Cancel</Button>
-            <Button onClick={submitManual} className="bg-brand text-brand-foreground hover:opacity-90">Record payment</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }

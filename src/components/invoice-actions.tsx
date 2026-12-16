@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
-  MoreHorizontal, Mail, CheckCircle2, HandCoins, Pencil, Copy, Eye, Printer, Ban, Trash2, Undo2, ArchiveRestore,
+  MoreHorizontal, Mail, CheckCircle2, HandCoins, Pencil, Eye, Ban, Trash2, Undo2, ArchiveRestore,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -335,14 +335,8 @@ export function InvoiceActionsMenu({ invoice, label, onDeleted, onEdit, onSendEm
                   <Pencil className="size-4 mr-2" /> Edit invoice
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onSelect={() => navigate({ to: "/invoices/new", search: { copy: invoice.id } })}>
-                <Copy className="size-4 mr-2" /> Create similar invoice
-              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => window.open(`/pay/${invoice.id}?preview=1`, "_blank", "noopener")}>
                 <Eye className="size-4 mr-2" /> Preview as client
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => window.open(`/pay/${invoice.id}?preview=1&print=1`, "_blank", "noopener")}>
-                <Printer className="size-4 mr-2" /> Print or save PDF
               </DropdownMenuItem>
               {isOpen && (
                 <DropdownMenuItem onSelect={() => {

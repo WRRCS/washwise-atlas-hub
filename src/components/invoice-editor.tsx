@@ -353,7 +353,7 @@ export function InvoiceEditor({ initial, lockedLines = [], onCancel, onSaved }: 
           </div>
           <div className="flex items-center gap-2">
             <Switch id="ed-surcharge" checked={cardSurcharge} onCheckedChange={setCardSurcharge} disabled={!allowCard} />
-            <Label htmlFor="ed-surcharge" className="text-sm">Card surcharge <span className="text-muted-foreground">(3% + $0.30)</span></Label>
+            <Label htmlFor="ed-surcharge" className="text-sm">Card surcharge <span className="text-muted-foreground">(3%, credit cards — off until verified)</span></Label>
           </div>
         </div>
         <p className="text-xs text-muted-foreground">These choices apply only to this invoice and don't change account-wide settings.</p>

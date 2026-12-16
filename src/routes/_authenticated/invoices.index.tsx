@@ -205,7 +205,7 @@ function InvoicesPage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Link to="/invoices/new" search={{}}>
+            <Link to="/invoices/new">
               <Button className="bg-brand text-brand-foreground hover:opacity-90">
                 <Plus className="size-4 mr-1.5" /> New invoice
               </Button>
