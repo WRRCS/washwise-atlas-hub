@@ -6,6 +6,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { jobPhotoQueue, onJobPhotoSaved, type JobPhotoMeta } from "@/lib/job-photo-queue";
 import { listViewerOutbox, loadOutbox, sendableOutboxJob, strandedLeavingJob, type OutboxRecord } from "@/lib/photo-outbox";
 import { resumeAllPhotoQueues, pauseAllPhotoQueues, subscribePhotoQueues, getPhotoQueues } from "@/lib/photo-upload-queue";
+import { averagePhotoBytes, markRecentPhotoScope, notePhotoProgress, photoScopeStats, subscribePhotoPace } from "@/lib/photo-pace";
+import { releasePhotoWakeLock, updatePhotoWakeLock } from "@/lib/photo-wake-lock";
+import { onSendAllPhotos } from "@/lib/photo-send-all";
+import { browserShrinkStore, shrinkStatus } from "@/lib/photo-compress";
+import { outboxScope } from "@/lib/photo-outbox";
+import { withTimeout } from "@/lib/photo-transfer";
+import { dayKeyTZ } from "@/lib/tz";
 
 /**
  * Always-on helper for signed-in users: photos left on the phone (app closed,
@@ -35,6 +42,21 @@ export function PhotoOutboxSender() {
     // Let the first screen open before the phone starts working through saved photos.
     // Only ids are listed here (no image data is read), so hundreds of waiting photos stay cheap.
     let listing = false;
+    // Which appointments are today's (looked up once each): their photos go ahead of older backlog.
+    const todays = new Map<string, boolean>();
+    const prioritize = async (jobIds: string[]) => {
+      const unknown = jobIds.filter((id) => !todays.has(id));
+      if (!unknown.length) return;
+      try {
+        const { data } = await withTimeout(async (signal) => supabase.from("jobs").select("id,scheduled_start").in("id", unknown).abortSignal(signal), 5000);
+        const today = dayKeyTZ(new Date(), "America/Los_Angeles");
+        for (const job of data ?? []) {
+          const recent = dayKeyTZ(new Date(job.scheduled_start), "America/Los_Angeles") === today;
+          todays.set(job.id, recent);
+          if (recent) markRecentPhotoScope(outboxScope(viewerId, job.id));
+        }
+      } catch { /* No signal: photos still send, simply in the order they are found. */ }
+    };
     const restore = () => {
       if (cancelled || listing) return;
       listing = true;
@@ -47,6 +69,8 @@ export function PhotoOutboxSender() {
           if (jobId) byJob.set(jobId, [...(byJob.get(jobId) ?? []), e.id]);
           else if (e.scope.endsWith(":leaving")) leavingScopes.add(e.scope);
         }
+        await prioritize([...byJob.keys()]);
+        if (cancelled) return;
         for (const [jobId, ids] of byJob) jobPhotoQueue(viewerId, jobId).addStored(ids);
         resumeAllPhotoQueues(false);
         if (leavingScopes.size) {
@@ -57,8 +81,10 @@ export function PhotoOutboxSender() {
       }).catch(() => { /* Originals remain on the device; the next foreground event tries again. */ })
         .finally(() => { listing = false; });
     };
-    const start = window.setTimeout(restore, OUTBOX_START_DELAY_MS);
-    const resume = () => { restore(); resumeAllPhotoQueues(true); };
+    const start = window.setTimeout(() => { notePhotoProgress(); restore(); }, OUTBOX_START_DELAY_MS);
+    // Signal back, app brought forward, or "Send All Now": re-read the phone and retry everything at once.
+    const resume = () => { notePhotoProgress(); restore(); resumeAllPhotoQueues(true); };
+    const offSendAll = onSendAllPhotos(resume);
     const visible = () => { if (document.visibilityState === "visible") resume(); };
     // The frequent check only retries what is due; the stored list is re-read rarely and never with image data.
     const timer = window.setInterval(() => { if (navigator.onLine !== false) resumeAllPhotoQueues(false); }, 20_000);
@@ -68,6 +94,7 @@ export function PhotoOutboxSender() {
     document.addEventListener("visibilitychange", visible);
     return () => {
       cancelled = true;
+      offSendAll();
       window.clearTimeout(start);
       window.clearInterval(timer);
       window.clearInterval(relist);
@@ -75,6 +102,28 @@ export function PhotoOutboxSender() {
       window.removeEventListener("pageshow", resume);
       document.removeEventListener("visibilitychange", visible);
       pauseAllPhotoQueues();
+    };
+  }, [viewerId]);
+
+  // Keep the screen on only while this cleaner's photos are actually moving.
+  useEffect(() => {
+    if (!viewerId) return;
+    const evaluate = () => {
+      const sending = getPhotoQueues().some((q) => q.scope.startsWith(`${viewerId}:`) && q.items.some((i) => i.status === "storing" || i.status === "waiting" || i.status === "uploading"));
+      void updatePhotoWakeLock(sending);
+    };
+    const offQueues = subscribePhotoQueues(evaluate), offPace = subscribePhotoPace(evaluate);
+    const timer = window.setInterval(evaluate, 30_000);
+    window.addEventListener("online", evaluate);
+    window.addEventListener("offline", evaluate);
+    document.addEventListener("visibilitychange", evaluate);
+    evaluate();
+    return () => {
+      offQueues(); offPace(); window.clearInterval(timer);
+      window.removeEventListener("online", evaluate);
+      window.removeEventListener("offline", evaluate);
+      document.removeEventListener("visibilitychange", evaluate);
+      void releasePhotoWakeLock();
     };
   }, [viewerId]);
 
@@ -92,8 +141,13 @@ export function PhotoOutboxSender() {
         const pending_ids=q.items.filter(i=>i.status==='storing'||i.status==='waiting'||i.status==='uploading').map(i=>i.id);
         const failed_ids=q.items.filter(i=>i.status==='failed').map(i=>i.id);
         const review_ids=q.items.filter(i=>i.status==='failed'&&i.review).map(i=>i.id);
-        const signature=JSON.stringify([pending_ids,failed_ids,review_ids]);if(sent.get(jobId)===signature)continue;
-        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids,review_ids}});sent.set(jobId,signature);}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
+        // Diagnostics the office sees as "last reported by the phone": never a claim about what is happening now.
+        const stats=photoScopeStats(q.scope),shrink=shrinkStatus(browserShrinkStore()),average=averagePhotoBytes();
+        const outstanding=pending_ids.length+failed_ids.length;
+        const retry_attempts=q.items.reduce((n,i)=>i.status==='saved'?n:Math.max(n,i.attempts??0),0);
+        const iso=(ms:number|null)=>ms?new Date(ms).toISOString():null;
+        const signature=JSON.stringify([pending_ids,failed_ids,review_ids,shrink.enabled,stats.lastError,retry_attempts]);if(sent.get(jobId)===signature)continue;
+        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids,review_ids,pending_bytes:average&&outstanding?average*outstanding:null,retry_attempts,last_success_at:iso(stats.lastSuccessAt),last_attempt_at:iso(stats.lastAttemptAt),last_error:failed_ids.length?stats.lastError:null,compression_enabled:shrink.enabled,compression_reason:shrink.reason}});sent.set(jobId,signature);}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
       }}finally{running=false;}
     };
     let debounce: ReturnType<typeof setTimeout>|undefined;

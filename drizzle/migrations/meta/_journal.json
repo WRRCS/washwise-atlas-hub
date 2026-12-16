@@ -617,6 +617,20 @@
       "when": 1797377763935,
       "tag": "0087_photo_sync_review_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797378831828,
+      "tag": "0088_photo_upload_monitor_and_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797379425404,
+      "tag": "0089_fix_photo_upload_alert_check",
+      "breakpoints": true
     }
   ]
 }

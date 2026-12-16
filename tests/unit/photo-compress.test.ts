@@ -17,8 +17,8 @@ describe("photos are shrunk before upload", () => {
     expect(keepCompressed(1_000_000, 950_000)).toBe(false);
     expect(keepCompressed(3_400_000, 700_000)).toBe(true);
   });
-  it("caps a 12 MP photo at 2560 px on its long edge, keeping its shape", () => {
-    expect(thumbDimensions(4032, 3024, UPLOAD_MAX_PX)).toEqual({ width: 2560, height: 1920 });
+  it("caps a 12 MP photo at 2048 px on its long edge, keeping its shape", () => {
+    expect(thumbDimensions(4032, 3024, UPLOAD_MAX_PX)).toEqual({ width: 2048, height: 1536 });
   });
 });
 

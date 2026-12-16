@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { captureGps } from "@/lib/geolocation";
 import { deleteOutboxItems, loadOutbox, outboxScope, saveOutboxItem, type OutboxMeta } from "@/lib/photo-outbox";
 import { jobPhotoQueue } from "@/lib/job-photo-queue";
+import { remindOutstandingPhotos } from "@/lib/photo-send-all";
 import { Play, Square, MapPin, Clock, Camera, X, Upload as UploadIcon, BookOpen, Navigation, StickyNote } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -265,6 +266,7 @@ export function useClockOutDay(trackGps: boolean) {
       if (trackGps) { const res = await captureGps(); if (res.status === "ok") gps = res.gps; }
       await endFn({ data: { gps } });
       toast.success(t("Clocked out"));
+      void remindOutstandingPhotos();
       ["my-shift", "my-jobs", "my-timesheet", "timesheet", "job-visit"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
     } catch (e: any) { toast.error(e?.message ?? t("Something went wrong")); }
     finally { setBusy(false); }

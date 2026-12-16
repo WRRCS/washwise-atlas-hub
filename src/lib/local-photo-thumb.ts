@@ -21,7 +21,7 @@ export function thumbDimensions(width: number, height: number, max = LOCAL_THUMB
 // One full-size decode at a time keeps peak memory to a single photo.
 let chain: Promise<unknown> = Promise.resolve();
 
-async function render(blob: Blob, max: number, quality = 0.72): Promise<Blob | null> {
+async function render(blob: Blob, max: number, quality = 0.72, smaller?: { above: number; quality: number }): Promise<Blob | null> {
   const src = URL.createObjectURL(blob);
   const img = new Image();
   img.decoding = "async";
@@ -37,7 +37,14 @@ async function render(blob: Blob, max: number, quality = 0.72): Promise<Blob | n
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
       ctx.drawImage(img, 0, 0, width, height);
-      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      const encode = (q: number) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", q));
+      const first = await encode(quality);
+      // Still large (a very detailed picture): encode the same canvas once more a little lighter, without decoding again.
+      if (first && smaller && first.size > smaller.above) {
+        const second = await encode(smaller.quality);
+        if (second && second.size < first.size) return second;
+      }
+      return first;
     } finally {
       // Release the canvas backing store right away (iOS keeps it otherwise).
       canvas.width = 0;
@@ -80,8 +87,8 @@ export function makeLocalThumbnail(blob: Blob, isCancelled: () => boolean = () =
  * the same one-at-a-time queue as previews so only one full-size photo is ever
  * decoded at once. Resolves null when the phone can't read the picture.
  */
-export function shrinkPhoto(blob: Blob, max: number, quality: number): Promise<Blob | null> {
-  const job = chain.then(() => render(blob, max, quality));
+export function shrinkPhoto(blob: Blob, max: number, quality: number, smaller?: { above: number; quality: number }): Promise<Blob | null> {
+  const job = chain.then(() => render(blob, max, quality, smaller));
   chain = job.catch(() => null);
   return job;
 }

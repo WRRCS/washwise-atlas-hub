@@ -326,7 +326,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
                 <Camera className="size-5 mr-2" /> {t("Take job photos")}
               </Button>
             )}
-            {!isReviewer && <PhotoUploadStatus jobId={jobId} />}
+            {!isReviewer && <PhotoUploadStatus jobId={jobId} sendAll />}
             <TabsContent value="sop" className="mt-4">
               {cleanerTabs ? (
                 <div className="space-y-5">

@@ -1,9 +1,13 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
+import { PHOTO_ERROR_CODES } from './photo-pace';
+import { photoProgressAt, summarizePhotoMonitor, unresolvedPhotoIds, type SyncRow } from './photo-sync';
+
+const stamp = z.string().datetime({ offset: true }).nullable().optional();
 
 export const reportPhotoSync = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ job_id: z.string().uuid(), device_id: z.string().uuid(), pending_ids: z.array(z.string().max(100)).max(2000), failed_ids: z.array(z.string().max(100)).max(2000), review_ids: z.array(z.string().max(100)).max(2000).default([]) }).parse(input))
+  .inputValidator((input: unknown) => z.object({ job_id: z.string().uuid(), device_id: z.string().uuid(), pending_ids: z.array(z.string().max(100)).max(2000), failed_ids: z.array(z.string().max(100)).max(2000), review_ids: z.array(z.string().max(100)).max(2000).default([]), pending_bytes: z.number().int().nonnegative().max(1e12).nullable().optional(), retry_attempts: z.number().int().nonnegative().max(100000).optional(), last_success_at: stamp, last_attempt_at: stamp, last_error: z.enum(PHOTO_ERROR_CODES as [string, ...string[]]).nullable().optional(), compression_enabled: z.boolean().optional(), compression_reason: z.enum(['memory_crash']).nullable().optional() }).parse(input))
   .handler(async ({ data, context }) => {
     const [{ data: job }, { data: assignment }, { data: profile }] = await Promise.all([
       context.supabase.from('jobs').select('id,tenant_id,property_id').eq('id', data.job_id).maybeSingle(),
@@ -25,8 +29,26 @@ export const reportPhotoSync = createServerFn({ method: 'POST' }).middleware([re
       target = found && ((photos ?? 0) > 0 || (visits ?? 0) > 0 || (earlier ?? 0) > 0) ? found : null;
     }
     if (!target || profile.tenant_id !== target.tenant_id) throw new Error('Appointment is not assigned to this cleaner');
-    const { error } = await supabaseAdmin.from('photo_sync_status').upsert({ tenant_id:target.tenant_id,job_id:target.id,employee_id:context.userId,device_id:data.device_id,assignment_id:assignment?.id??null,property_id:target.property_id,pending_ids:[...new Set(data.pending_ids)],failed_ids:[...new Set(data.failed_ids)],review_ids:[...new Set(data.review_ids)],observed_at:new Date().toISOString() }, { onConflict:'job_id,employee_id,device_id' });
+    const now = new Date().toISOString();
+    // "No progress" is judged on the server's clock: the outstanding count has to go down between reports.
+    const { data: before } = await supabaseAdmin.from('photo_sync_status').select('pending_ids,failed_ids,progress_at,observed_at').eq('job_id', target.id).eq('employee_id', context.userId).eq('device_id', data.device_id).maybeSingle();
+    const outstanding = unresolvedPhotoIds(data.pending_ids, data.failed_ids).length;
+    const progress_at = photoProgressAt(before ? { outstanding: unresolvedPhotoIds(before.pending_ids, before.failed_ids).length, progress_at: before.progress_at, observed_at: before.observed_at } : null, outstanding, now);
+    // A phone's clock can be wrong; never store a time in the future.
+    const past = (value: string | null | undefined) => (value && value > now ? now : value);
+    // Older app versions do not send the diagnostic fields; leave what is stored untouched then.
+    const extra = {
+      ...(data.pending_bytes !== undefined ? { pending_bytes: data.pending_bytes } : {}),
+      ...(data.retry_attempts !== undefined ? { retry_attempts: data.retry_attempts } : {}),
+      ...(data.last_success_at ? { last_success_at: past(data.last_success_at) } : {}),
+      ...(data.last_attempt_at ? { last_attempt_at: past(data.last_attempt_at) } : {}),
+      ...(data.last_error !== undefined ? { last_error: data.last_error } : {}),
+      ...(data.compression_enabled !== undefined ? { compression_enabled: data.compression_enabled, compression_reason: data.compression_reason ?? null } : {}),
+    };
+    const { error } = await supabaseAdmin.from('photo_sync_status').upsert({ tenant_id:target.tenant_id,job_id:target.id,employee_id:context.userId,device_id:data.device_id,assignment_id:assignment?.id??null,property_id:target.property_id,pending_ids:[...new Set(data.pending_ids)],failed_ids:[...new Set(data.failed_ids)],review_ids:[...new Set(data.review_ids)],observed_at:now,progress_at,...extra }, { onConflict:'job_id,employee_id,device_id' });
     if (error) throw new Error(error.message);
+    // Shrinking is a setting of the whole phone: keep that phone's other appointment reports in step.
+    if (data.compression_enabled !== undefined) await supabaseAdmin.from('photo_sync_status').update({ compression_enabled: data.compression_enabled, compression_reason: data.compression_reason ?? null }).eq('employee_id', context.userId).eq('device_id', data.device_id).neq('job_id', target.id);
     return { ok:true };
   });
 
@@ -77,4 +99,63 @@ export const confirmTurnoPhotos = createServerFn({method:'POST'}).middleware([re
     const {error}=await context.supabase.from('jobs').update({turno_photos_confirmed_at:data.confirmed?new Date().toISOString():null,turno_photos_confirmed_by:data.confirmed?context.userId:null,turno_photos_confirmed_ids:data.confirmed?(photos??[]).map(p=>p.id):[]}).eq('id',job.id);
     if(error)throw new Error(error.message);
     return {ok:true};
+  });
+
+const MONITOR_COLUMNS = 'job_id,employee_id,device_id,pending_ids,failed_ids,review_ids,observed_at,pending_bytes,retry_attempts,last_success_at,last_attempt_at,last_error,compression_enabled,compression_reason';
+
+/** Dashboard: cleaners whose phones last reported photos still waiting, failing or held. Owners and managers only. */
+export const getPhotoUploadMonitor = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const [{ data: manager }, { data: admin }] = await Promise.all([context.supabase.rpc('is_owner_or_manager'), context.supabase.rpc('is_super_admin')]);
+    if (!manager && !admin) return null;
+    const { data: open, error } = await context.supabase.from('photo_sync_status').select('employee_id').or('pending_ids.neq.{},failed_ids.neq.{},review_ids.neq.{}').limit(1000);
+    if (error) throw new Error(error.message);
+    const employeeIds = [...new Set((open ?? []).map((r) => r.employee_id))];
+    if (!employeeIds.length) return { employees: [] };
+    const { data: rows, error: rowError } = await context.supabase.from('photo_sync_status').select(MONITOR_COLUMNS).in('employee_id', employeeIds).order('observed_at', { ascending: false }).limit(1000);
+    if (rowError) throw new Error(rowError.message);
+    const reports = (rows ?? []) as SyncRow[];
+    const jobIds = [...new Set(reports.filter((r) => r.pending_ids.length || r.failed_ids.length || r.review_ids.length).map((r) => r.job_id))];
+    const [{ data: jobRows }, { data: people }, { data: alerts }] = await Promise.all([
+      context.supabase.from('jobs').select('id,scheduled_start,status,service_location_label,client:clients(first_name,last_name)').in('id', jobIds),
+      context.supabase.from('profiles').select('id,full_name').in('id', employeeIds),
+      context.supabase.from('photo_sync_alerts').select('employee_id,kind').is('resolved_at', null).in('employee_id', employeeIds),
+    ]);
+    const jobs: Record<string, { label: string; scheduled_start: string | null; status: string | null }> = {};
+    for (const job of jobRows ?? []) {
+      const client = job.client as { first_name?: string | null; last_name?: string | null } | null;
+      jobs[job.id] = { label: job.service_location_label?.trim() || [client?.first_name, client?.last_name].filter(Boolean).join(' ') || 'Appointment', scheduled_start: job.scheduled_start, status: job.status };
+    }
+    const names: Record<string, string> = {};
+    for (const person of people ?? []) if (person.full_name) names[person.id] = person.full_name;
+    const summary = summarizePhotoMonitor(reports, jobs, names);
+    // What the server itself holds right now, shown separately from what the phones last reported.
+    const employees = await Promise.all(summary.map(async (employee) => {
+      const [{ count }, { data: last }] = await Promise.all([
+        context.supabase.from('job_photos').select('id', { count: 'exact', head: true }).eq('uploaded_by', employee.employee_id).in('job_id', employee.jobs.map((j) => j.job_id)),
+        context.supabase.from('job_photos').select('uploaded_at').eq('uploaded_by', employee.employee_id).order('uploaded_at', { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      return { ...employee, server_uploaded: count ?? 0, server_last_upload: last?.uploaded_at ?? null, alerts: (alerts ?? []).filter((a) => a.employee_id === employee.employee_id).map((a) => a.kind) };
+    }));
+    return { employees };
+  });
+
+/**
+ * Hides one phone report from the dashboard (e.g. the cleaner cleared the app's data, so it can never update).
+ * Photos are not touched anywhere; the entry returns if that phone reports again.
+ */
+export const dismissPhotoSyncReport = createServerFn({ method: 'POST' }).middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ job_id: z.string().uuid(), employee_id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: manager } = await context.supabase.rpc('is_owner_or_manager');
+    if (!manager) throw new Error('Only owners and managers can hide a photo upload report');
+    // Read through the signed-in manager, so only reports of their own business can be matched.
+    const { data: visible, error } = await context.supabase.from('photo_sync_status').select('id').eq('job_id', data.job_id).eq('employee_id', data.employee_id);
+    if (error) throw new Error(error.message);
+    const ids = (visible ?? []).map((r) => r.id);
+    if (!ids.length) return { ok: true };
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { error: removeError } = await supabaseAdmin.from('photo_sync_status').delete().in('id', ids);
+    if (removeError) throw new Error(removeError.message);
+    return { ok: true };
   });

@@ -9,6 +9,7 @@ import { employeeClockAction } from "@/lib/employee-clock.functions";
 import { canClockOutForDay } from "@/lib/employee-clock-state";
 import { getMyShift } from "@/lib/time.functions";
 import { useT, useLanguage } from "@/lib/i18n";
+import { remindOutstandingPhotos } from "@/lib/photo-send-all";
 
 type ClockAction = "start_work" | "start_lunch" | "end_lunch" | "clock_out";
 const BIG = "h-auto min-h-[52px] w-full whitespace-normal text-base font-semibold justify-center";
@@ -44,6 +45,8 @@ export function EmployeeClockControls({ endOfDayOnly = false }: { endOfDayOnly?:
       setOpen(false); setConfirmOut(false);
       await Promise.all(["my-shift", "my-jobs", "job-visit", "my-timesheet", "timesheet", "jobs", "reports", "report-timesheets", "report-payroll"].map(key => qc.invalidateQueries({ queryKey: [key] })));
       toast.success(t(value === "start_lunch" ? "On unpaid lunch" : value === "clock_out" ? "Clocked out" : "Paid work tracking started"));
+      // Clock-out is already saved; this only mentions photos still on the phone.
+      if (value === "clock_out") void remindOutstandingPhotos();
     } catch (error) { toast.error(error instanceof Error ? error.message : t("Unable to update clock")); }
     finally { lock.current = false; setBusy(false); }
   };

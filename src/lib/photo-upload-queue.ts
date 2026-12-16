@@ -1,3 +1,4 @@
+import { currentPhotoParallel, pickWaiter, PHOTO_MAX_PARALLEL } from "@/lib/photo-pace";
 /**
  * Background photo upload queue. Capture never waits for earlier uploads:
  * photos are queued with a local preview and uploaded a few at a time.
@@ -215,7 +216,7 @@ export async function disposeAllPhotoQueues(){const queues=[...registry.values()
 /** One queue per viewer + appointment; handlers are refreshed on every call. */
 export function photoUploadQueue<M>(key: string, handlers: QueueHandlers<M>): UploadQueue<M> {
   let q = registry.get(key) as UploadQueue<M> | undefined;
-  if (!q) { q = new UploadQueue<M>(handlers); registry.set(key, q); q.subscribe(publishQueues); }
+  if (!q) { q = new UploadQueue<M>(handlers, PHOTO_MAX_PARALLEL); registry.set(key, q); q.subscribe(publishQueues); }
   else q.handlers = handlers;
   return q;
 }
@@ -233,14 +234,29 @@ export function anyPhotoUploadsPending() {
 }
 
 // A single small budget across appointments prevents several old jobs from flooding a phone.
+// How many run at once follows the measured pace (photo-pace.ts); today's photos go first, older ones are never starved.
 let uploadSlots = 0;
-const slotWaiters: (()=>void)[] = [];
-export async function withPhotoUploadSlot<T>(work:()=>Promise<T>):Promise<T>{
+let recentStreak = 0;
+const slotWaiters: Record<"recent" | "older", (() => void)[]> = { recent: [], older: [] };
+function slotLimit() {
   const connection=typeof navigator!=='undefined'?(navigator as Navigator & {connection?:{effectiveType?:string;saveData?:boolean}}).connection:undefined;
-  const limit=connection?.saveData||/(^|-)2g$/.test(connection?.effectiveType??'')?1:2;
-  if(uploadSlots>=limit)await new Promise<void>(resolve=>slotWaiters.push(resolve));else uploadSlots++;
-  try{return await work();}finally{const next=slotWaiters.shift();if(next)next();else uploadSlots--;}
+  return connection?.saveData||/(^|-)2g$/.test(connection?.effectiveType??'')?1:currentPhotoParallel();
 }
+function wakeSlotWaiters() {
+  while (uploadSlots < slotLimit()) {
+    const kind = pickWaiter(slotWaiters.recent.length, slotWaiters.older.length, recentStreak);
+    if (!kind) return;
+    recentStreak = kind === "recent" ? recentStreak + 1 : 0;
+    uploadSlots++;
+    slotWaiters[kind].shift()?.();
+  }
+}
+export async function withPhotoUploadSlot<T>(work:()=>Promise<T>, recent = false):Promise<T>{
+  await new Promise<void>(resolve=>{ slotWaiters[recent ? "recent" : "older"].push(resolve); wakeSlotWaiters(); });
+  try{return await work();}finally{uploadSlots--;wakeSlotWaiters();}
+}
+/** Photos sending or about to send right now (for tests and status). */
+export const photoUploadSlotsInUse = () => uploadSlots;
 
 /** Run tasks with a fixed number in flight, preserving result order. */
 export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {

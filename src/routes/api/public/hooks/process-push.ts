@@ -56,6 +56,9 @@ export const Route = createFileRoute("/api/public/hooks/process-push")({
         // The existing private check also notices known unresolved photos; no new scheduler.
         const { error: photoNoticeError } = await supabaseAdmin.rpc("enqueue_unresolved_photo_alerts");
         if (photoNoticeError) console.error("Unresolved photo notices failed", photoNoticeError.message);
+        // Cleaner-level photo problems: one alert per unresolved problem, closed automatically once it clears.
+        const { error: photoAlertError } = await supabaseAdmin.rpc("sync_photo_upload_alerts");
+        if (photoAlertError) console.error("Photo upload alerts failed", photoAlertError.message);
 
         // Fetch batch of pending push notifications
         const { data: pending, error } = await supabaseAdmin
@@ -108,8 +111,10 @@ export const Route = createFileRoute("/api/public/hooks/process-push")({
               .maybeSingle();
             const t = (tpl as TemplateRow | null) ?? { subject: "WRRCS.com", body: "" };
             const photoNotice = n.template_name === "unresolved_job_photos"
-              ? await (await import("@/lib/unresolved-photo-notices.server")).currentUnresolvedPhotoNotice(supabaseAdmin, n) : null;
-            if (n.template_name === "unresolved_job_photos" && !photoNotice) {
+              ? await (await import("@/lib/unresolved-photo-notices.server")).currentUnresolvedPhotoNotice(supabaseAdmin, n)
+              : n.template_name === "photo_upload_attention"
+                ? await (await import("@/lib/unresolved-photo-notices.server")).currentPhotoAttentionNotice(supabaseAdmin, n) : null;
+            if ((n.template_name === "unresolved_job_photos" || n.template_name === "photo_upload_attention") && !photoNotice) {
               await supabaseAdmin.from("notifications").update({recalled_at:new Date().toISOString(),error:"resolved or recipient no longer authorized"}).eq("id",n.id);
               processed++;continue;
             }

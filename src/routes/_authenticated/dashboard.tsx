@@ -4,6 +4,7 @@ import { closeJobs } from "@/lib/jobs.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { LogLeadDialog } from "@/components/log-lead-dialog";
+import { PhotoUploadMonitor } from "@/components/photo-upload-monitor";
 import {
   getDashboardStats,
   getMoneyOwed,
@@ -181,6 +182,7 @@ function DashboardPage() {
         }
       />
       <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 md:px-8 py-6 space-y-6">
+        <PhotoUploadMonitor />
         {/* ---- What needs you first ---- */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           <div className="lg:col-span-2 space-y-4">

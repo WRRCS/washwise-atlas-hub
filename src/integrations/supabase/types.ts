@@ -2766,44 +2766,114 @@ export type Database = {
           },
         ]
       }
+      photo_sync_alerts: {
+        Row: {
+          employee_id: string
+          id: string
+          kind: string
+          opened_at: string
+          photo_count: number
+          resolved_at: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          id?: string
+          kind: string
+          opened_at?: string
+          photo_count?: number
+          resolved_at?: string | null
+          tenant_id: string
+        }
+        Update: {
+          employee_id?: string
+          id?: string
+          kind?: string
+          opened_at?: string
+          photo_count?: number
+          resolved_at?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_sync_alerts_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_sync_alerts_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       photo_sync_status: {
         Row: {
           assignment_id: string | null
+          compression_enabled: boolean | null
+          compression_reason: string | null
           device_id: string
           employee_id: string
           failed_ids: string[]
           id: string
           job_id: string
+          last_attempt_at: string | null
+          last_error: string | null
+          last_success_at: string | null
           observed_at: string
+          pending_bytes: number | null
           pending_ids: string[]
+          progress_at: string | null
           property_id: string | null
+          retry_attempts: number
           review_ids: string[]
           tenant_id: string
         }
         ComputedFields: never
         Insert: {
           assignment_id?: string | null
+          compression_enabled?: boolean | null
+          compression_reason?: string | null
           device_id: string
           employee_id: string
           failed_ids?: string[]
           id?: string
           job_id: string
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_success_at?: string | null
           observed_at?: string
+          pending_bytes?: number | null
           pending_ids?: string[]
+          progress_at?: string | null
           property_id?: string | null
+          retry_attempts?: number
           review_ids?: string[]
           tenant_id: string
         }
         Update: {
           assignment_id?: string | null
+          compression_enabled?: boolean | null
+          compression_reason?: string | null
           device_id?: string
           employee_id?: string
           failed_ids?: string[]
           id?: string
           job_id?: string
+          last_attempt_at?: string | null
+          last_error?: string | null
+          last_success_at?: string | null
           observed_at?: string
+          pending_bytes?: number | null
           pending_ids?: string[]
+          progress_at?: string | null
           property_id?: string | null
+          retry_attempts?: number
           review_ids?: string[]
           tenant_id?: string
         }
@@ -5269,6 +5339,10 @@ export type Database = {
           created_at: string
           name: string
         }[]
+      }
+      sync_photo_upload_alerts: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       system_auto_clock_out: {
         Args: { _day_end: string; _day_start: string; _tenant: string }

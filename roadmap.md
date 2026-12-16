@@ -1,5 +1,11 @@
 # Roadmap
 
+## Photo reliability Phase 2
+- [x] Automatic keep-screen-awake while uploading, compact indicator, Send All Now, clock-out reminder, self-recovering shrinking (target 0.5–1 MB), measured-speed pacing, today's-photos-first with no starvation.
+- [x] Dashboard "Photo Uploads Needing Attention" with per-cleaner diagnostics and appointment links; consolidated owner/manager phone alerts (Leslie chose phone alert + dashboard, no email).
+- [x] 446 unit tests; rolled-back database alert/access check; Chromium simulation of 25/75/150/300 photos and ~800 MB with weak signal, Wi-Fi switch, outage, frozen uploads, failed shrinking, sign-in interruption, wake-lock grant/refusal/absence, app restart, several cleanings and two cleaners on one cleaning.
+- [ ] Signed-in screens (employee indicator, Send All Now tap, clock-out note, dashboard section with real reports) not clicked through: preview sign-in for a test account is unavailable. Physical iPhone/Android: wake lock in the installed app, real memory limits while shrinking 12 MP photos, real cellular handoff, behaviour when the phone locks.
+
 ## Current photo reliability and Google Photos requests
 - [x] Audited camera, compression, IndexedDB/outbox, upload registration, transformed/signed previews, foreground retries and PWA configuration. Fixed save-before-upload, seven-day expiry, retry backoff, per-phone concurrency, camera frame readiness, image validation, URL recovery and queue/account cleanup.
 - [x] Added compact employee status, per-cleaner last-known admin summaries and private duplicate-safe 30-minute unresolved-photo pushes; no clock/timesheet/drive calculations changed and no live messages sent.

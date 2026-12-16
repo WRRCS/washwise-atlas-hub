@@ -39,7 +39,7 @@ export const PHOTO_STALL_GUARD: StallGuard = { stallMs: 45_000, responseMs: 90_0
  * upload progress. Used for the photo file transfer so a stall is detected by
  * "no bytes moved", not by a fixed duration that would cut off slow connections.
  */
-export function stallGuardedFetch(guard: StallGuard = PHOTO_STALL_GUARD): typeof fetch {
+export function stallGuardedFetch(guard: StallGuard = PHOTO_STALL_GUARD, onProgress?: () => void): typeof fetch {
   return (input, init) => new Promise<Response>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let stalled = false;
@@ -51,7 +51,7 @@ export function stallGuardedFetch(guard: StallGuard = PHOTO_STALL_GUARD): typeof
       xhr.open(init?.method ?? "GET", typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
       new Headers(init?.headers ?? undefined).forEach((value, key) => xhr.setRequestHeader(key, value));
     } catch (e) { finish(); reject(e); return; }
-    xhr.upload.onprogress = () => arm(guard.stallMs);
+    xhr.upload.onprogress = () => { arm(guard.stallMs); onProgress?.(); };
     xhr.upload.onload = () => arm(guard.responseMs);
     xhr.onprogress = () => arm(guard.responseMs);
     xhr.onload = () => {
