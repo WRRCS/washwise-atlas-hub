@@ -173,3 +173,7 @@
 
 ## Airstream SOP
 - [x] Added Sean & Staci Ryan’s active Airstream Turnover SOP to the library with eight readable English/Ukrainian sections and linked it to the existing Airstream property at 7567 Morrison. Verified the property link, service type, step count and translations; cleaner-facing text contains no laundry dollar amounts and the price-bearing source PDF was not attached.
+
+## Admin-only tips, weekly tip payroll report, sales tax settings (Dec 15)
+- [x] Audit of current tip and tax behaviour delivered in chat; nothing changed.
+- [ ] Build — waits on Leslie reviewing the audit and answering the open questions (employee visibility of payment tips, managers in the split, who counts as having performed the cleaning).
