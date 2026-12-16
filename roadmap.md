@@ -1,5 +1,10 @@
 # Roadmap
 
+## Invoicing and payment readiness (audit delivered Dec 15 2026 — nothing built)
+- [x] End-to-end audit with a rolled-back practice run (no residue, numbering unchanged); report in Files: WRRCS_Invoicing_Payment_Audit.docx.
+- [ ] Build nothing until Leslie reviews. Proposed order: remove the automatic "Invoice ready" client phone alert on Sent, Pacific invoice/payment dates, Leslie's role; payment form (amount, date, method, check no., notes) with Partially Paid and balance; Mark as Sent, receipts, PDF; prove card payment and rebuild surcharge (credit only, separate from revenue, fees tracked); billing preferences, apartment on lines, per-property monthly; dashboard figures; reminders and invoice texting.
+- [ ] Signed-in invoice screens not clicked through (preview sign-in unavailable); no card payment exercised.
+
 ## Photo reliability Phase 2
 - [x] Automatic keep-screen-awake while uploading, compact indicator, Send All Now, clock-out reminder, self-recovering shrinking (target 0.5–1 MB), measured-speed pacing, today's-photos-first with no starvation.
 - [x] Dashboard "Photo Uploads Needing Attention" with per-cleaner diagnostics and appointment links; consolidated owner/manager phone alerts (Leslie chose phone alert + dashboard, no email).
