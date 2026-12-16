@@ -55,3 +55,19 @@ export function lineTotalForPrice(
     ? Math.round(Number(line.hours) * unitPriceCents)
     : Math.round((line.quantity ?? 1) * unitPriceCents);
 }
+
+/** Totals for lines whose amounts are already worked out (hourly lines bill hours × rate). */
+export function totalsFromLineTotals(
+  lineTotalsCents: number[],
+  discountCents: number,
+  taxRateBp: number,
+  cardSurcharge: boolean,
+  surchargeBp: number = CARD_SURCHARGE_BP,
+): InvoiceTotals {
+  const subtotal = lineTotalsCents.reduce((sum, c) => sum + c, 0);
+  const discount = Math.min(Math.max(discountCents, 0), subtotal);
+  const taxable = subtotal - discount;
+  const tax = Math.round((taxable * taxRateBp) / 10000);
+  const surcharge = cardSurcharge ? calcCardSurcharge(subtotal, surchargeBp) : 0;
+  return { subtotal_cents: subtotal, discount_cents: discount, tax_cents: tax, surcharge_cents: surcharge, total_cents: taxable + tax + surcharge };
+}

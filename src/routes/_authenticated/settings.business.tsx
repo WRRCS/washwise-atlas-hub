@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getBusinessProfile, updateBusinessProfile, type BusinessProfile } from "@/lib/business-profile.functions";
 import { PAYMENT_TERMS } from "@/lib/payment-terms";
+import { getSurchargeStatus } from "@/lib/invoices.functions";
 import { getTenantGpsSettings, updateTenantGpsSettings, purgeExpiredGps } from "@/lib/time.functions";
 
 export const Route = createFileRoute("/_authenticated/settings/business")({
@@ -33,6 +34,8 @@ function BusinessSettingsPage() {
 
   const profileQ = useQuery({ queryKey: ["business-profile"], queryFn: () => fetchProfile() });
   const gpsQ = useQuery({ queryKey: ["tenant-gps-settings"], queryFn: () => fetchGps() });
+  const fetchSurcharge = useServerFn(getSurchargeStatus);
+  const surchargeQ = useQuery({ queryKey: ["surcharge-status"], queryFn: () => fetchSurcharge(), retry: false });
 
   const [form, setForm] = useState<FormState>({});
   useEffect(() => { if (profileQ.data) setForm(profileQ.data); }, [profileQ.data]);
@@ -249,6 +252,23 @@ function BusinessSettingsPage() {
               {saveGpsMut.isPending ? "Saving…" : "Save GPS settings"}
             </Button>
           </div>
+        </section>
+
+        <section className="bg-card rounded-xl ring-1 ring-black/5 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-medium">Credit card surcharge</h2>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${surchargeQ.data?.enabled ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}>
+              {surchargeQ.data?.enabled ? "On" : "Off"}
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            When on, card payments made through an invoice link add exactly {surchargeQ.data?.percent ?? 3}% of the invoice subtotal, with no extra
+            flat fee. It never applies to Venmo, checks, cash or any payment you record by hand.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            It is switched off for now and cannot be added to any invoice. The app cannot yet tell a credit card from a debit card,
+            and a surcharge must never be charged on debit. It stays off until credit-only charging has been tested.
+          </p>
         </section>
       </div>
     </AppShell>

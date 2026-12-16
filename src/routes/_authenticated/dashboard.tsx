@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { LogLeadDialog } from "@/components/log-lead-dialog";
 import { PhotoUploadMonitor } from "@/components/photo-upload-monitor";
+import { ReadyToInvoice } from "@/components/ready-to-invoice";
 import {
   getDashboardStats,
   getMoneyOwed,
@@ -303,6 +304,7 @@ function DashboardPage() {
           </div>
 
           <div className="space-y-4">
+            <ReadyToInvoice />
             {/* Money owed */}
             <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-2">

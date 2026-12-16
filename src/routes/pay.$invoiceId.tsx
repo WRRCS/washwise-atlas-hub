@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Images } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EmbeddedCheckoutProvider, EmbeddedCheckout } from "@stripe/react-stripe-js";
 import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { getPublicInvoice, previewPublicInvoice, createInvoiceCheckout } from "@/lib/invoice-checkout.functions";
@@ -10,7 +10,8 @@ import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { formatDate, formatPhone } from "@/lib/invoice-email";
 
 export const Route = createFileRoute("/pay/$invoiceId")({
-  validateSearch: (search: Record<string, unknown>): { preview?: boolean; k?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { preview?: boolean; k?: string; print?: boolean } => ({
+    print: search["print"] === true || search["print"] === 1 || search["print"] === "1" ? true : undefined,
     preview: search.preview === true || search.preview === 1 || search.preview === "1" ? true : undefined,
     k: typeof search.k === "string" && search.k ? search.k : undefined,
   }),
@@ -33,7 +34,7 @@ function money(cents: number, currency = "usd") {
 
 function PayInvoicePage() {
   const { invoiceId } = Route.useParams();
-  const { preview, k } = Route.useSearch();
+  const { preview, k, print } = Route.useSearch();
   const getFn = useServerFn(getPublicInvoice);
   const previewFn = useServerFn(previewPublicInvoice);
   const createFn = useServerFn(createInvoiceCheckout);
@@ -58,6 +59,14 @@ function PayInvoicePage() {
     return result.clientSecret;
   }, [createFn, invoiceId, k]);
 
+  // "Print or save PDF" opens this page and brings up the print window once the invoice has loaded.
+  const printable = !!print && !!inv && !("error" in inv);
+  useEffect(() => {
+    if (!printable) return;
+    const t = window.setTimeout(() => window.print(), 400);
+    return () => window.clearTimeout(t);
+  }, [printable]);
+
   if (isLoading) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>;
   if (!inv || "error" in inv) return <div className="max-w-md mx-auto p-8 text-sm text-red-700">{(inv as { error: string })?.error ?? "Invoice not found"}</div>;
 
@@ -67,13 +76,13 @@ function PayInvoicePage() {
   return (
     <>
       {preview ? (
-        <div className="w-full bg-warning/15 border-b border-warning/30 px-4 py-2 text-center text-sm text-foreground">
+        <div className="print:hidden w-full bg-warning/15 border-b border-warning/30 px-4 py-2 text-center text-sm text-foreground">
           Preview — this is what your client will see. Payment buttons are turned off here.
         </div>
       ) : (
         <PaymentTestModeBanner />
       )}
-      <div className={`min-h-screen bg-clay-50 ${preview ? "[&_a[data-pay]]:pointer-events-none [&_button[data-pay]]:pointer-events-none" : ""}`}>
+      <div className={`min-h-screen bg-clay-50 print:bg-white print:[&_[data-pay]]:hidden ${preview ? "[&_a[data-pay]]:pointer-events-none [&_button[data-pay]]:pointer-events-none" : ""}`}>
         <div className="max-w-2xl mx-auto px-6 py-10">
           <div className="text-center mb-6">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">Wash Rinse Repeat Cleaning</p>

@@ -1,9 +1,14 @@
 # Roadmap
 
-## Invoicing and payment readiness (audit delivered Dec 15 2026 — nothing built)
-- [x] End-to-end audit with a rolled-back practice run (no residue, numbering unchanged); report in Files: WRRCS_Invoicing_Payment_Audit.docx.
-- [ ] Build nothing until Leslie reviews. Proposed order: remove the automatic "Invoice ready" client phone alert on Sent, Pacific invoice/payment dates, Leslie's role; payment form (amount, date, method, check no., notes) with Partially Paid and balance; Mark as Sent, receipts, PDF; prove card payment and rebuild surcharge (credit only, separate from revenue, fees tracked); billing preferences, apartment on lines, per-property monthly; dashboard figures; reminders and invoice texting.
-- [ ] Signed-in invoice screens not clicked through (preview sign-in unavailable); no card payment exercised.
+## Invoicing and payments — phase 1 (Dec 15–16 2026)
+- [x] Audit with a rolled-back practice run; report in Files: WRRCS_Invoicing_Payment_Audit.docx.
+- [x] Mark as Sent (no client contact), Record Payment (full balance only; method, actual date, check no., notes, separate held tip), Paid only when fully covered, automatic "Invoice ready" client phone notice removed, Pacific invoice dates, apartment on lines, per-property invoices when a client does not combine.
+- [x] Invoices page (overview cards, search, filters, sortable table, actions menu, payments needing review, completed cleanings with no invoice), draft archive with backup and restore (not run on real drafts).
+- [x] Dashboard Ready to Invoice and Monthly Billing in Progress; client Billing preferences; Create similar invoice; Print or save PDF; surcharge exactly 3%, switched off and shown in Business Settings.
+- [x] 469 unit tests pass; tests/invoicing-phase1.regression.sql passed and rolled back (no residue, 136 drafts and numbering unchanged, no message queued).
+- [ ] Signed-in click-through of the new invoice screens, dashboard sections, billing preferences and print view — not done (preview sign-in unavailable). No card payment exercised.
+- [ ] tests/tips-access-and-distribution.regression.sql still expects the old automatic tip split and needs updating to the held-tip rule.
+- [ ] Later phase, waiting on Leslie: invoice texting / email-and-text, receipts, reminders and overdue follow-up, credit-only surcharge (needs a proven card payment), Stripe fee tracking, partial payments (currently refused by her rule).
 
 ## Photo reliability Phase 2
 - [x] Automatic keep-screen-awake while uploading, compact indicator, Send All Now, clock-out reminder, self-recovering shrinking (target 0.5–1 MB), measured-speed pacing, today's-photos-first with no starvation.

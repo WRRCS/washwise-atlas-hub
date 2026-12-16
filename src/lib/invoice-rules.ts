@@ -45,6 +45,12 @@ export function paymentMethodLabel(method: string | null | undefined, provider?:
   return "Recorded by hand";
 }
 
+/** How a client usually pays: the hand-recorded methods plus paying by card through the invoice link. */
+export const PREFERRED_METHODS = [
+  { value: "card_online", label: "Card (paid online)" },
+  ...PAYMENT_METHODS,
+] as const;
+
 export const DELIVERY_METHODS = [
   { value: "email", label: "Email" },
   { value: "text", label: "Text message" },

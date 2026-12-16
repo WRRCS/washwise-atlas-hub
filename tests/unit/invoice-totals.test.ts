@@ -26,21 +26,21 @@ describe("invoice editor totals", () => {
     expect(t.total_cents).toBe(0);
   });
 
-  it("keeps the existing card surcharge rule on the full subtotal", () => {
-    // 3% of $100 + $0.30 = $3.30
-    expect(calcCardSurcharge(10000)).toBe(330);
+  it("charges exactly 3% of the full subtotal with no flat fee", () => {
+    // 3% of $100 = $3.00
+    expect(calcCardSurcharge(10000)).toBe(300);
     const t = computeInvoiceTotals([{ quantity: 1, unit_price_cents: 10000 }], 0, 0, true);
-    expect(t.surcharge_cents).toBe(330);
-    expect(t.total_cents).toBe(10330);
+    expect(t.surcharge_cents).toBe(300);
+    expect(t.total_cents).toBe(10300);
   });
 
   it("combines discount, tax, and surcharge", () => {
-    // $300 subtotal − $30 discount = $270; 8.7% tax = $23.49; surcharge 3%+$0.30 on $300 = $9.30
+    // $300 subtotal − $30 discount = $270; 8.7% tax = $23.49; surcharge 3% on $300 = $9.00
     const t = computeInvoiceTotals([{ quantity: 3, unit_price_cents: 10000 }], 3000, 870, true);
     expect(t.subtotal_cents).toBe(30000);
     expect(t.tax_cents).toBe(2349);
-    expect(t.surcharge_cents).toBe(930);
-    expect(t.total_cents).toBe(27000 + 2349 + 930);
+    expect(t.surcharge_cents).toBe(900);
+    expect(t.total_cents).toBe(27000 + 2349 + 900);
   });
 
   it("handles an empty price as zero", () => {

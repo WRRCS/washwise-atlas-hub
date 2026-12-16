@@ -25,6 +25,8 @@ import { listServiceTypes, createServiceType } from "@/lib/entities.functions";
 import { FREQUENCY_OPTIONS, normalizeFrequency, pricingTypeOf, describePropertyPrice, type PricingType } from "@/lib/property-pricing";
 import { getClientSummary, listClientJobs } from "@/lib/client-page.functions";
 import { listInvoices } from "@/lib/invoices.functions";
+import { getClientBilling, saveClientBilling, type ClientBilling } from "@/lib/client-billing.functions";
+import { DELIVERY_METHODS, PREFERRED_METHODS, STATUS_CLASS, STATUS_LABEL, deliveryLabel, displayStatus, invoiceBalanceCents } from "@/lib/invoice-rules";
 import { listQuoteTemplates, listEmailTemplates, getClientPreference, setClientQuotePreference, sendClientEmail, renderTemplate, COMPANY_NAME } from "@/lib/templates.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { listClientSeries, updateClientSeries, type ClientSeries } from "@/lib/client-recurring.functions";
@@ -274,6 +276,8 @@ function OverviewTab({ client, clientId, isManagement, onSaved }: {
           </ul>
         )}
       </div>
+
+      {isManagement && <BillingPreferencesCard clientId={clientId} />}
 
       {isManagement && <ClientTemplatesCard client={client} />}
     </div>
@@ -803,10 +807,11 @@ function JobsTab({ clientId }: { clientId: string }) {
 
 function InvoicesTab({ clientId }: { clientId: string }) {
   const listFn = useServerFn(listInvoices);
-  const { data: invoices = [], isLoading } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["client-invoices", clientId],
     queryFn: () => listFn({ data: { client_id: clientId } }),
   });
+  const invoices = data?.rows ?? [];
 
   return (
     <div className="bg-card rounded-xl ring-1 ring-black/5 overflow-hidden">
@@ -827,9 +832,8 @@ function InvoicesTab({ clientId }: { clientId: string }) {
             </tr>
           </thead>
           <tbody>
-            {invoices.map((inv: any) => {
-              const total = inv.total_cents ?? inv.amount_cents ?? 0;
-              const settled = ["paid", "void", "cancelled"].includes(String(inv.status));
+            {invoices.map((inv) => {
+              const status = displayStatus(inv);
               return (
                 <tr key={inv.id} className="border-t border-border/60 hover:bg-clay-100/40">
                   <td className="px-4 py-3">
@@ -837,16 +841,127 @@ function InvoicesTab({ clientId }: { clientId: string }) {
                       {inv.number ?? "Draft"}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">{inv.issue_date ? format(new Date(inv.issue_date), "PP") : "—"}</td>
-                  <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">{inv.due_date ? format(new Date(inv.due_date), "PP") : "—"}</td>
-                  <td className="px-4 py-3">{money(total)}</td>
-                  <td className="px-4 py-3 text-muted-foreground capitalize">{inv.status}</td>
-                  <td className="px-4 py-3">{settled ? money(0) : money(total)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{inv.issue_date ? format(new Date(`${inv.issue_date.slice(0, 10)}T12:00:00`), "PP") : "—"}</td>
+                  <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">{inv.due_date ? format(new Date(`${inv.due_date.slice(0, 10)}T12:00:00`), "PP") : "—"}</td>
+                  <td className="px-4 py-3">{money(inv.total_cents)}</td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap ${STATUS_CLASS[status]}`}>{STATUS_LABEL[status]}</span>
+                  </td>
+                  <td className="px-4 py-3">{inv.status === "draft" ? "—" : money(invoiceBalanceCents(inv))}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+      )}
+      {data && data.total > invoices.length && (
+        <p className="px-4 py-3 text-xs text-muted-foreground border-t border-border/60">
+          Showing the newest {invoices.length} of {data.total}. Search this client on the Invoices page for the rest.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Billing preferences ---------------- */
+
+const billingFieldClass = "w-full border border-border rounded-lg px-3 py-2 text-sm bg-clay-50";
+
+function BillingPreferencesCard({ clientId }: { clientId: string }) {
+  const qc = useQueryClient();
+  const getFn = useServerFn(getClientBilling);
+  const saveFn = useServerFn(saveClientBilling);
+  const { data: prefs, isLoading } = useQuery({
+    queryKey: ["client-billing", clientId],
+    queryFn: () => getFn({ data: { client_id: clientId } }),
+  });
+  const [form, setForm] = useState<ClientBilling | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const methodLabel = PREFERRED_METHODS.find((m) => m.value === prefs?.preferred_payment_method)?.label ?? "Not set";
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form) return;
+    setSaving(true);
+    try {
+      await saveFn({
+        data: {
+          client_id: clientId,
+          preferred_payment_method: form.preferred_payment_method || null,
+          preferred_delivery: form.preferred_delivery || null,
+          billing_email: (form.billing_email ?? "").trim(),
+          billing_phone: (form.billing_phone ?? "").trim(),
+          combine_properties: form.combine_properties,
+          invoice_reminders: form.invoice_reminders,
+        },
+      });
+      toast.success("Billing preferences saved");
+      setForm(null);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["client-billing", clientId] }),
+        qc.invalidateQueries({ queryKey: ["invoices"] }),
+        qc.invalidateQueries({ queryKey: ["ready-to-invoice"] }),
+      ]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-card p-6 rounded-xl ring-1 ring-black/5 space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium">Billing preferences</h3>
+        {!form && prefs && <Button size="sm" variant="outline" onClick={() => setForm(prefs)}>Edit billing</Button>}
+      </div>
+      {isLoading || !prefs ? (
+        <p className="text-sm text-muted-foreground">{isLoading ? "Loading…" : "Billing preferences are not available."}</p>
+      ) : !form ? (
+        <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+          <Info label="Usually pays by" value={methodLabel} />
+          <Info label="Send invoices by" value={deliveryLabel(prefs.preferred_delivery)} />
+          <Info label="Billing email" value={prefs.billing_email ?? "Same as main email"} />
+          <Info label="Billing phone" value={prefs.billing_phone ?? "Same as main phone"} />
+          <Info label="Several properties" value={prefs.combine_properties ? "One invoice for all properties" : "Separate invoice for each property"} />
+          <Info label="Payment reminders" value={prefs.invoice_reminders ? "Wanted — sent only when you choose to send one" : "Off"} />
+        </dl>
+      ) : (
+        <form onSubmit={save} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <FieldRow label="Usually pays by">
+              <select className={billingFieldClass} value={form.preferred_payment_method ?? ""} onChange={(e) => setForm({ ...form, preferred_payment_method: e.target.value || null })}>
+                <option value="">Not set</option>
+                {PREFERRED_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </FieldRow>
+            <FieldRow label="Send invoices by">
+              <select className={billingFieldClass} value={form.preferred_delivery ?? ""} onChange={(e) => setForm({ ...form, preferred_delivery: e.target.value || null })}>
+                <option value="">Not set</option>
+                {DELIVERY_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </FieldRow>
+            <FieldRow label="Billing email (if different)">
+              <Input type="email" value={form.billing_email ?? ""} onChange={(e) => setForm({ ...form, billing_email: e.target.value })} placeholder="Leave empty to use the main email" />
+            </FieldRow>
+            <FieldRow label="Billing phone (if different)">
+              <Input type="tel" value={form.billing_phone ?? ""} onChange={(e) => setForm({ ...form, billing_phone: e.target.value })} placeholder="Leave empty to use the main phone" />
+            </FieldRow>
+          </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={form.combine_properties} onChange={(e) => setForm({ ...form, combine_properties: e.target.checked })} />
+            <span>Put all of this client's properties on one invoice. Untick to make a separate invoice for each property.</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={form.invoice_reminders} onChange={(e) => setForm({ ...form, invoice_reminders: e.target.checked })} />
+            <span>This client wants payment reminders. This is a note for the office only — nothing is ever sent automatically.</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setForm(null)}>Cancel</Button>
+            <Button type="submit" disabled={saving} className="bg-brand text-brand-foreground hover:opacity-90">{saving ? "Saving…" : "Save billing preferences"}</Button>
+          </div>
+        </form>
       )}
     </div>
   );

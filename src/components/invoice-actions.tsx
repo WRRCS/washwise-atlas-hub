@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
-  MoreHorizontal, Mail, CheckCircle2, HandCoins, Pencil, Eye, Ban, Trash2, Undo2, ArchiveRestore,
+  MoreHorizontal, Mail, CheckCircle2, HandCoins, Pencil, Eye, Ban, Trash2, Undo2, ArchiveRestore, Copy, Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  markInvoiceSent, voidInvoice, deleteInvoice, unsendInvoice, restoreArchivedInvoices,
+  markInvoiceSent, voidInvoice, deleteInvoice, unsendInvoice, restoreArchivedInvoices, createSimilarInvoice,
 } from "@/lib/invoices.functions";
 import { recordInvoicePayment } from "@/lib/payments.functions";
 import { dueDateFrom, termsOptions } from "@/lib/payment-terms";
@@ -271,6 +271,7 @@ export function InvoiceActionsMenu({ invoice, label, onDeleted, onEdit, onSendEm
   const deleteFn = useServerFn(deleteInvoice);
   const unsendFn = useServerFn(unsendInvoice);
   const restoreFn = useServerFn(restoreArchivedInvoices);
+  const similarFn = useServerFn(createSimilarInvoice);
   const [sentOpen, setSentOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
 
@@ -337,6 +338,21 @@ export function InvoiceActionsMenu({ invoice, label, onDeleted, onEdit, onSendEm
               )}
               <DropdownMenuItem onSelect={() => window.open(`/pay/${invoice.id}?preview=1`, "_blank", "noopener")}>
                 <Eye className="size-4 mr-2" /> Preview as client
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => window.open(`/pay/${invoice.id}?preview=1&print=1`, "_blank", "noopener")}>
+                <Printer className="size-4 mr-2" /> Print or save PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={async () => {
+                try {
+                  const made = await similarFn({ data: { id: invoice.id } });
+                  toast.success(`Draft ${made.number} created — nothing was sent`);
+                  await qc.invalidateQueries();
+                  await navigate({ to: "/invoices/$invoiceId", params: { invoiceId: made.id }, search: { edit: true } });
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : "That didn't work");
+                }
+              }}>
+                <Copy className="size-4 mr-2" /> Create similar invoice
               </DropdownMenuItem>
               {isOpen && (
                 <DropdownMenuItem onSelect={() => {

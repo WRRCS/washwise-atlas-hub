@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { renderEmailForClientContext } from "@/lib/templates.functions";
 import { clientContact } from "@/lib/privacy";
 import { dueDateFrom } from "@/lib/payment-terms";
-import { computeInvoiceTotals, calcCardSurcharge, lineTotalForPrice, CARD_SURCHARGE_BP } from "@/lib/invoice-totals";
+import { computeInvoiceTotals, calcCardSurcharge, lineTotalForPrice, totalsFromLineTotals, CARD_SURCHARGE_BP } from "@/lib/invoice-totals";
 import { pacificToday, pacificMidnightIso, isMonthlyInProgress } from "@/lib/invoice-rules";
 import { invoicePayUrl } from "@/lib/invoice-pay-link";
 import { buildInvoiceEmailHtml, buildInvoiceEmailText, invoiceTemplateVars, renderIntro, type InvoiceEmailInput } from "@/lib/invoice-email";
@@ -544,6 +544,69 @@ export const setInvoiceDueDate = createServerFn({ method: "POST" })
       .update({ due_date: data.due_date, payment_terms_days: null } as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+// ============= Create similar invoice =============
+
+/** A new draft with the same client, property, wording and lines. Dated today; never sent to anyone. */
+export const createSimilarInvoice = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    await requireManager(context, "create invoices");
+    const sb = context.supabase as any;
+    const [{ data: src, error }, { data: lines, error: le }] = await Promise.all([
+      sb.from("invoices")
+        .select("tenant_id, client_id, property_id, subject, currency, discount_cents, tax_rate_bp, payment_terms_days, client_message, terms_text, allow_card, allow_venmo, card_surcharge")
+        .eq("id", data.id).maybeSingle(),
+      sb.from("invoice_line_items")
+        .select("description, details, quantity, unit_price_cents, line_total_cents, hours, sort_order")
+        .eq("invoice_id", data.id).order("sort_order").order("service_date"),
+    ]);
+    if (error) throw new Error(error.message);
+    if (le) throw new Error(le.message);
+    if (!src) throw new Error("Invoice not found");
+    const copied = (lines ?? []) as { description: string; details: string | null; quantity: number; unit_price_cents: number; line_total_cents: number; hours: number | null; sort_order: number }[];
+    if (!copied.length) throw new Error("That invoice has no lines to copy.");
+
+    const setting = await surchargeSetting(sb, src.tenant_id);
+    const totals = totalsFromLineTotals(copied.map((l) => l.line_total_cents), src.discount_cents ?? 0, src.tax_rate_bp ?? 0, !!src.card_surcharge && setting.enabled, setting.bp);
+    const issue = pacificToday();
+    const terms = (src.payment_terms_days as number | null) ?? 14;
+    const { data: num, error: ne } = await sb.rpc("next_invoice_number", { _tenant: src.tenant_id, _issue_date: issue });
+    if (ne || !num) throw new Error(ne?.message ?? "Could not generate invoice number");
+    const { data: created, error: ie } = await sb.from("invoices").insert({
+      tenant_id: src.tenant_id, client_id: src.client_id, property_id: src.property_id, job_id: null,
+      number: num as string, status: "draft", subject: src.subject, currency: src.currency ?? "usd",
+      subtotal_cents: totals.subtotal_cents, discount_cents: totals.discount_cents, tax_rate_bp: src.tax_rate_bp ?? 0,
+      tax_cents: totals.tax_cents, surcharge_cents: totals.surcharge_cents, total_cents: totals.total_cents, amount_cents: totals.total_cents,
+      issue_date: issue, due_date: dueDateFrom(issue, terms), payment_terms_days: terms,
+      client_message: src.client_message, terms_text: src.terms_text,
+      allow_card: src.allow_card, allow_venmo: src.allow_venmo,
+      card_surcharge: !!src.card_surcharge && setting.enabled, cleanings_count: copied.length,
+    }).select("id, number").single();
+    if (ie) throw new Error(ie.message);
+    // Lines are copied without their cleaning links or dates: the new invoice bills new work.
+    const { error: lie } = await sb.from("invoice_line_items").insert(copied.map((l, i) => ({
+      invoice_id: created.id, tenant_id: src.tenant_id, description: l.description, details: l.details,
+      quantity: l.quantity, unit_price_cents: l.unit_price_cents, line_total_cents: l.line_total_cents,
+      hours: l.hours, hours_manual: l.hours != null, service_date: null, job_id: null, sort_order: i,
+    })));
+    if (lie) {
+      await sb.from("invoices").delete().eq("id", created.id).eq("status", "draft");
+      throw new Error(lie.message);
+    }
+    return { id: created.id as string, number: created.number as string };
+  });
+
+/** Whether the credit card surcharge can be used, for Business Settings. */
+export const getSurchargeStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireManager(context, "see invoice settings");
+    const { data: tid } = await (context.supabase as any).rpc("current_tenant_id");
+    const setting = await surchargeSetting(context.supabase, tid as string | null);
+    return { enabled: setting.enabled, percent: setting.bp / 100 };
   });
 
 // ============= Ready to invoice (dashboard) =============
