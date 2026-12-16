@@ -809,13 +809,17 @@ export type Database = {
         Row: {
           bill_monthly: boolean
           billing_address: string | null
+          billing_email: string | null
+          billing_phone: string | null
           client_sop: string | null
           color: string | null
+          combine_properties: boolean
           company_name: string | null
           created_at: string
           email: string | null
           first_name: string | null
           id: string
+          invoice_reminders: boolean
           is_active: boolean
           is_airbnb_host: boolean
           last_name: string | null
@@ -823,6 +827,8 @@ export type Database = {
           payment_terms_days: number | null
           pays_by_check: boolean
           phone: string | null
+          preferred_delivery: string | null
+          preferred_payment_method: string | null
           secondary_email: string | null
           secondary_phone: string | null
           service_address: string | null
@@ -833,13 +839,17 @@ export type Database = {
         Insert: {
           bill_monthly?: boolean
           billing_address?: string | null
+          billing_email?: string | null
+          billing_phone?: string | null
           client_sop?: string | null
           color?: string | null
+          combine_properties?: boolean
           company_name?: string | null
           created_at?: string
           email?: string | null
           first_name?: string | null
           id?: string
+          invoice_reminders?: boolean
           is_active?: boolean
           is_airbnb_host?: boolean
           last_name?: string | null
@@ -847,6 +857,8 @@ export type Database = {
           payment_terms_days?: number | null
           pays_by_check?: boolean
           phone?: string | null
+          preferred_delivery?: string | null
+          preferred_payment_method?: string | null
           secondary_email?: string | null
           secondary_phone?: string | null
           service_address?: string | null
@@ -856,13 +868,17 @@ export type Database = {
         Update: {
           bill_monthly?: boolean
           billing_address?: string | null
+          billing_email?: string | null
+          billing_phone?: string | null
           client_sop?: string | null
           color?: string | null
+          combine_properties?: boolean
           company_name?: string | null
           created_at?: string
           email?: string | null
           first_name?: string | null
           id?: string
+          invoice_reminders?: boolean
           is_active?: boolean
           is_airbnb_host?: boolean
           last_name?: string | null
@@ -870,6 +886,8 @@ export type Database = {
           payment_terms_days?: number | null
           pays_by_check?: boolean
           phone?: string | null
+          preferred_delivery?: string | null
+          preferred_payment_method?: string | null
           secondary_email?: string | null
           secondary_phone?: string | null
           service_address?: string | null
@@ -1800,6 +1818,9 @@ export type Database = {
           allow_card: boolean
           allow_venmo: boolean
           amount_cents: number
+          archived_at: string | null
+          archived_by: string | null
+          balance_cents: number
           bundle_month: string | null
           card_surcharge: boolean
           cleanings_count: number | null
@@ -1815,12 +1836,15 @@ export type Database = {
           job_id: string | null
           number: string
           paid_at: string | null
+          paid_cents: number
           pay_link: string | null
           pay_token: string
           payment_terms_days: number | null
           photo_ids: string[]
           property_id: string | null
           sent_at: string | null
+          sent_by: string | null
+          sent_method: string | null
           status: Database["public"]["Enums"]["invoice_status"]
           subject: string | null
           subtotal_cents: number
@@ -1836,6 +1860,9 @@ export type Database = {
           allow_card?: boolean
           allow_venmo?: boolean
           amount_cents?: number
+          archived_at?: string | null
+          archived_by?: string | null
+          balance_cents?: number
           bundle_month?: string | null
           card_surcharge?: boolean
           cleanings_count?: number | null
@@ -1851,12 +1878,15 @@ export type Database = {
           job_id?: string | null
           number: string
           paid_at?: string | null
+          paid_cents?: number
           pay_link?: string | null
           pay_token?: string
           payment_terms_days?: number | null
           photo_ids?: string[]
           property_id?: string | null
           sent_at?: string | null
+          sent_by?: string | null
+          sent_method?: string | null
           status?: Database["public"]["Enums"]["invoice_status"]
           subject?: string | null
           subtotal_cents?: number
@@ -1871,6 +1901,9 @@ export type Database = {
           allow_card?: boolean
           allow_venmo?: boolean
           amount_cents?: number
+          archived_at?: string | null
+          archived_by?: string | null
+          balance_cents?: number
           bundle_month?: string | null
           card_surcharge?: boolean
           cleanings_count?: number | null
@@ -1886,12 +1919,15 @@ export type Database = {
           job_id?: string | null
           number?: string
           paid_at?: string | null
+          paid_cents?: number
           pay_link?: string | null
           pay_token?: string
           payment_terms_days?: number | null
           photo_ids?: string[]
           property_id?: string | null
           sent_at?: string | null
+          sent_by?: string | null
+          sent_method?: string | null
           status?: Database["public"]["Enums"]["invoice_status"]
           subject?: string | null
           subtotal_cents?: number
@@ -2604,18 +2640,25 @@ export type Database = {
           external_transaction_id: string | null
           id: string
           invoice_id: string
+          method: string | null
+          needs_review: boolean
           net_to_business_cents: number
           note: string | null
           payment_method_details: Json | null
           processed_at: string | null
           provider: Database["public"]["Enums"]["payment_provider"]
+          received_date: string | null
           recorded_by: string | null
+          reference: string | null
+          request_id: string | null
+          review_reason: string | null
           status: Database["public"]["Enums"]["payment_status"]
           stripe_charge_id: string | null
           stripe_payment_intent_id: string | null
           stripe_session_id: string | null
           surcharge_cents: number
           tenant_id: string
+          tip_cents: number
           updated_at: string
         }
         ComputedFields: never
@@ -2625,18 +2668,25 @@ export type Database = {
           external_transaction_id?: string | null
           id?: string
           invoice_id: string
+          method?: string | null
+          needs_review?: boolean
           net_to_business_cents: number
           note?: string | null
           payment_method_details?: Json | null
           processed_at?: string | null
           provider: Database["public"]["Enums"]["payment_provider"]
+          received_date?: string | null
           recorded_by?: string | null
+          reference?: string | null
+          request_id?: string | null
+          review_reason?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
           stripe_charge_id?: string | null
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
           surcharge_cents?: number
           tenant_id: string
+          tip_cents?: number
           updated_at?: string
         }
         Update: {
@@ -2645,18 +2695,25 @@ export type Database = {
           external_transaction_id?: string | null
           id?: string
           invoice_id?: string
+          method?: string | null
+          needs_review?: boolean
           net_to_business_cents?: number
           note?: string | null
           payment_method_details?: Json | null
           processed_at?: string | null
           provider?: Database["public"]["Enums"]["payment_provider"]
+          received_date?: string | null
           recorded_by?: string | null
+          reference?: string | null
+          request_id?: string | null
+          review_reason?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
           stripe_charge_id?: string | null
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
           surcharge_cents?: number
           tenant_id?: string
+          tip_cents?: number
           updated_at?: string
         }
         Relationships: [
@@ -4161,6 +4218,8 @@ export type Database = {
           business_email: string | null
           business_hours: Json | null
           business_phone: string | null
+          card_surcharge_bp: number
+          card_surcharge_enabled: boolean
           created_at: string
           gps_retention_days: number
           hourly_rate_cents: number
@@ -4197,6 +4256,8 @@ export type Database = {
           business_email?: string | null
           business_hours?: Json | null
           business_phone?: string | null
+          card_surcharge_bp?: number
+          card_surcharge_enabled?: boolean
           created_at?: string
           gps_retention_days?: number
           hourly_rate_cents?: number
@@ -4232,6 +4293,8 @@ export type Database = {
           business_email?: string | null
           business_hours?: Json | null
           business_phone?: string | null
+          card_surcharge_bp?: number
+          card_surcharge_enabled?: boolean
           created_at?: string
           gps_retention_days?: number
           hourly_rate_cents?: number
@@ -4989,6 +5052,10 @@ export type Database = {
         }
         Returns: number
       }
+      archive_draft_invoices: {
+        Args: { _cutoff: string; _expected_count?: number }
+        Returns: Json
+      }
       can_view_client_specs: { Args: { _client_id: string }; Returns: boolean }
       claim_employee_reminder: {
         Args: {
@@ -5006,6 +5073,13 @@ export type Database = {
       claim_open_shift: {
         Args: { _employee: string; _job: string }
         Returns: undefined
+      }
+      client_billing_contact: {
+        Args: { _client: string }
+        Returns: {
+          billing_email: string
+          billing_phone: string
+        }[]
       }
       client_contact_info: {
         Args: { _ids?: string[] }
@@ -5140,6 +5214,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      invoice_overview: {
+        Args: { _paid_from: string; _paid_to: string }
+        Returns: Json
+      }
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_owner_or_manager: {
         Args: Record<PropertyKey, never>
@@ -5156,6 +5234,15 @@ export type Database = {
           _tenant?: string
         }
         Returns: string
+      }
+      mark_invoice_sent: {
+        Args: {
+          _due_date?: string
+          _invoice: string
+          _issue_date?: string
+          _terms_days?: number
+        }
+        Returns: Json
       }
       my_phone_sharing: { Args: Record<PropertyKey, never>; Returns: Json }
       my_profile: { Args: Record<PropertyKey, never>; Returns: Json }
@@ -5217,6 +5304,19 @@ export type Database = {
       purge_expired_gps: { Args: { _tenant: string }; Returns: number }
       recalc_invoice_totals: { Args: { _invoice: string }; Returns: undefined }
       recalc_job_hours: { Args: { _job: string }; Returns: undefined }
+      record_invoice_payment: {
+        Args: {
+          _amount_cents: number
+          _invoice: string
+          _method: string
+          _note?: string
+          _received: string
+          _reference?: string
+          _request_id?: string
+          _tip_cents?: number
+        }
+        Returns: Json
+      }
       record_job_arrival: {
         Args: { _job: string }
         Returns: {
@@ -5350,6 +5450,7 @@ export type Database = {
           status: string
         }[]
       }
+      restore_archived_invoices: { Args: { _ids?: string[] }; Returns: number }
       resync_employee_appointment_reminders: {
         Args: { _user_ids: string[] }
         Returns: number
@@ -5408,6 +5509,18 @@ export type Database = {
           source_id: string
           started_at: string
           user_id: string
+        }[]
+      }
+      uninvoiced_completed_jobs: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          client_id: string
+          client_name: string
+          job_id: string
+          price_cents: number
+          property_label: string
+          scheduled_start: string
+          service_name: string
         }[]
       }
     }

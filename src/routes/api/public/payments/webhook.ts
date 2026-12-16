@@ -50,7 +50,9 @@ async function markInvoicePaidFromSession(session: any, env: StripeEnv) {
     stripe_charge_id: chargeId,
     payment_method_details: methodDetails,
     note: "Paid via card",
-  });
+    method: "card_online",
+    received_date: new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" }),
+  } as never);
 }
 
 async function upsertTenantSubscription(subscription: any, env: StripeEnv) {

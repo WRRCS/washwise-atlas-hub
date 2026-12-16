@@ -659,6 +659,13 @@
       "when": 1797398995617,
       "tag": "0093_admin_correct_payment_tip_allocations",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797403961144,
+      "tag": "0094_invoicing_phase1_mark_sent_full_payments",
+      "breakpoints": true
     }
   ]
 }

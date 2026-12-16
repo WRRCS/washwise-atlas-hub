@@ -88,46 +88,13 @@ export const generateVenmoLink = createServerFn({ method: "POST" })
     }
     const { data: inv, error: ge } = await context.supabase
       .from("invoices")
-      .select("id, number, total_cents, amount_cents, status")
+      .select("id, number, total_cents, amount_cents, surcharge_cents, status")
       .eq("id", data.invoice_id).maybeSingle();
     if (ge) throw new Error(ge.message);
     if (!inv) throw new Error("Invoice not found");
-    const amount = inv.total_cents ?? inv.amount_cents ?? 0;
+    // Venmo payers never pay the card surcharge.
+    const amount = Math.max((inv.total_cents ?? inv.amount_cents ?? 0) - (inv.surcharge_cents ?? 0), 0);
     if (amount <= 0) throw new Error("Invoice has no amount");
     const link = buildPayLink(s.handle, amount, `Invoice ${inv.number ?? ""}`.trim(), !!s.test_mode);
     return { link, amount_cents: amount, handle: normalizeHandle(s.handle), test_mode: !!s.test_mode };
-  });
-
-export const markVenmoPaymentReceived = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
-    z.object({
-      invoice_id: z.string().uuid(),
-      note: z.string().max(200).optional(),
-    }).parse(input),
-  )
-  .handler(async ({ data, context }) => {
-    const tenantId = await getTenant(context);
-    const { data: inv, error: ge } = await context.supabase
-      .from("invoices")
-      .select("id, tenant_id, total_cents, amount_cents, status")
-      .eq("id", data.invoice_id).maybeSingle();
-    if (ge) throw new Error(ge.message);
-    if (!inv) throw new Error("Invoice not found");
-    if (inv.status === "paid") throw new Error("Invoice already paid");
-    const amount = inv.total_cents ?? inv.amount_cents ?? 0;
-    const { error } = await context.supabase.from("payments").insert({
-      tenant_id: tenantId,
-      invoice_id: inv.id,
-      provider: "venmo",
-      amount_cents: amount,
-      surcharge_cents: 0,
-      net_to_business_cents: amount,
-      status: "succeeded",
-      processed_at: new Date().toISOString(),
-      note: data.note ? `Venmo — ${data.note}` : "Venmo",
-      recorded_by: context.userId,
-    });
-    if (error) throw new Error(error.message);
-    return { ok: true };
   });

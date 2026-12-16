@@ -4,46 +4,139 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { renderEmailForClientContext } from "@/lib/templates.functions";
 import { clientContact } from "@/lib/privacy";
 import { dueDateFrom } from "@/lib/payment-terms";
-import { computeInvoiceTotals, calcCardSurcharge, lineTotalForPrice } from "@/lib/invoice-totals";
+import { computeInvoiceTotals, calcCardSurcharge, lineTotalForPrice, CARD_SURCHARGE_BP } from "@/lib/invoice-totals";
+import { pacificToday, pacificMidnightIso, isMonthlyInProgress } from "@/lib/invoice-rules";
 import { invoicePayUrl } from "@/lib/invoice-pay-link";
 import { buildInvoiceEmailHtml, buildInvoiceEmailText, invoiceTemplateVars, renderIntro, type InvoiceEmailInput } from "@/lib/invoice-email";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "cancelled" | "void";
 
-const SURCHARGE_RATE = 0.03;
-const SURCHARGE_FIXED = 30; // 30 cents
+/** The business's card surcharge setting. It stays off until credit-only charging is verified. */
+async function surchargeSetting(sb: any, tenantId: string | null | undefined): Promise<{ enabled: boolean; bp: number }> {
+  if (!tenantId) return { enabled: false, bp: CARD_SURCHARGE_BP };
+  const { data } = await sb.from("tenants").select("card_surcharge_enabled, card_surcharge_bp").eq("id", tenantId).maybeSingle();
+  return { enabled: !!data?.card_surcharge_enabled, bp: (data?.card_surcharge_bp as number | undefined) ?? CARD_SURCHARGE_BP };
+}
 
-function calcSurcharge(subtotal: number) {
-  if (subtotal <= 0) return 0;
-  return Math.round(subtotal * SURCHARGE_RATE) + SURCHARGE_FIXED;
+async function requireManager(context: { supabase: any }, what: string) {
+  const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
+  if (!isMgr) throw new Error(`Only owners and managers can ${what}.`);
 }
 
 // ============= List / Filter =============
+
+export const INVOICE_VIEWS = ["all", "draft", "sent", "not_due", "past_due", "paid", "void", "archived"] as const;
+export type InvoiceView = (typeof INVOICE_VIEWS)[number];
+const INVOICE_SORTS = ["client", "number", "issue_date", "due_date", "subject", "status", "total_cents", "balance_cents"] as const;
+export const INVOICE_PAGE_SIZE = 50;
+
+const LIST_COLUMNS =
+  "id, number, status, subject, total_cents, paid_cents, balance_cents, surcharge_cents, payment_terms_days, currency, issue_date, due_date, sent_at, sent_method, paid_at, archived_at, cleanings_count, bundle_month, job_id, client_id, client:clients(id, first_name, last_name, company_name, preferred_payment_method, pays_by_check), property:client_properties(label)";
 
 export const listInvoices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
     z.object({
-      status: z.string().optional(),
+      view: z.enum(INVOICE_VIEWS).default("all"),
       client_id: z.string().uuid().optional(),
-      from: z.string().optional(),
-      to: z.string().optional(),
-    }).partial().parse(input ?? {}),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      paid_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      paid_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      method: z.string().max(40).optional(),
+      q: z.string().trim().max(80).optional(),
+      sort: z.enum(INVOICE_SORTS).default("issue_date"),
+      dir: z.enum(["asc", "desc"]).default("desc"),
+      page: z.number().int().min(1).max(10000).default(1),
+    }).parse(input ?? {}),
   )
   .handler(async ({ data, context }) => {
-    let q = context.supabase
-      .from("invoices")
-      .select("id, number, status, subtotal_cents, surcharge_cents, total_cents, amount_cents, currency, issue_date, due_date, sent_at, paid_at, card_surcharge, cleanings_count, job_id, client:clients(id, first_name, last_name)")
-      .order("issue_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(500);
-    if (data.status) q = q.eq("status", data.status as never);
+    const sb = context.supabase as any;
+    const today = pacificToday();
+    let q = sb.from("invoices").select(LIST_COLUMNS, { count: "exact" });
+
+    if (data.view === "archived") q = q.not("archived_at", "is", null);
+    else q = q.is("archived_at", null);
+    if (data.view === "draft") q = q.eq("status", "draft");
+    if (data.view === "sent") q = q.in("status", ["sent", "overdue"]);
+    if (data.view === "not_due") q = q.in("status", ["sent", "overdue"]).or(`due_date.is.null,due_date.gte.${today}`);
+    if (data.view === "past_due") q = q.in("status", ["sent", "overdue"]).lt("due_date", today);
+    if (data.view === "paid") q = q.eq("status", "paid");
+    if (data.view === "void") q = q.in("status", ["void", "cancelled"]);
     if (data.client_id) q = q.eq("client_id", data.client_id);
     if (data.from) q = q.gte("issue_date", data.from);
     if (data.to) q = q.lte("issue_date", data.to);
-    const { data: rows, error } = await q;
+    // Paid dates are Pacific calendar days.
+    if (data.paid_from) q = q.gte("paid_at", pacificMidnightIso(data.paid_from));
+    if (data.paid_to) q = q.lt("paid_at", pacificMidnightIso(dueDateFrom(data.paid_to, 1)));
+
+    if (data.method) {
+      let pq = sb.from("payments").select("invoice_id").eq("status", "succeeded").limit(1000);
+      pq = data.method === "card_online" ? pq.eq("provider", "card") : pq.eq("method", data.method);
+      const { data: paid, error: pe } = await pq;
+      if (pe) throw new Error(pe.message);
+      const ids = Array.from(new Set(((paid ?? []) as { invoice_id: string }[]).map((r) => r.invoice_id)));
+      if (!ids.length) return { rows: [], total: 0, page: 1, pageSize: INVOICE_PAGE_SIZE };
+      q = q.in("id", ids);
+    }
+
+    if (data.q) {
+      const term = data.q.replace(/[%,()*\\"]/g, " ").trim();
+      if (term) {
+        const { data: matches } = await sb.from("clients").select("id")
+          .or(`first_name.ilike.%${term}%,last_name.ilike.%${term}%,company_name.ilike.%${term}%`).limit(200);
+        const ids = ((matches ?? []) as { id: string }[]).map((c) => c.id);
+        const parts = [`number.ilike.%${term}%`, `subject.ilike.%${term}%`];
+        if (ids.length) parts.push(`client_id.in.(${ids.join(",")})`);
+        q = q.or(parts.join(","));
+      }
+    }
+
+    const ascending = data.dir === "asc";
+    if (data.sort === "client") q = q.order("client(first_name)", { ascending }).order("client(last_name)", { ascending });
+    else q = q.order(data.sort, { ascending, nullsFirst: false });
+    q = q.order("created_at", { ascending: false }).order("id");
+
+    const fromRow = (data.page - 1) * INVOICE_PAGE_SIZE;
+    const { data: rows, error, count } = await q.range(fromRow, fromRow + INVOICE_PAGE_SIZE - 1);
     if (error) throw new Error(error.message);
-    return rows ?? [];
+    return { rows: (rows ?? []) as InvoiceListRow[], total: (count as number | null) ?? 0, page: data.page, pageSize: INVOICE_PAGE_SIZE };
+  });
+
+export type InvoiceListRow = {
+  id: string; number: string; status: string; subject: string | null;
+  total_cents: number; paid_cents: number; balance_cents: number; surcharge_cents: number; payment_terms_days: number | null; currency: string;
+  issue_date: string | null; due_date: string | null; sent_at: string | null; sent_method: string | null;
+  paid_at: string | null; archived_at: string | null; cleanings_count: number | null; bundle_month: string | null;
+  job_id: string | null; client_id: string;
+  client: { id: string; first_name: string | null; last_name: string | null; company_name: string | null; preferred_payment_method: string | null; pays_by_check: boolean | null } | null;
+  property: { label: string | null } | null;
+};
+
+export type InvoiceOverview = {
+  today: string;
+  past_due: { count: number; cents: number };
+  not_due: { count: number; cents: number };
+  draft: { count: number; cents: number };
+  paid: { count: number; cents: number };
+  issued_30: { count: number; cents: number };
+  avg_days_residential: number | null;
+  avg_days_commercial: number | null;
+};
+
+/** The figures in the cards at the top of the Invoices page, worked out in the database. */
+export const getInvoiceOverview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({
+      paid_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      paid_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }): Promise<InvoiceOverview> => {
+    const { data: out, error } = await (context.supabase as any).rpc("invoice_overview", { _paid_from: data.paid_from, _paid_to: data.paid_to });
+    if (error) throw new Error(error.message);
+    return out as InvoiceOverview;
   });
 
 // ============= Detail =============
@@ -55,7 +148,7 @@ export const getInvoice = createServerFn({ method: "POST" })
     const [{ data: inv, error }, { data: items, error: ie }] = await Promise.all([
       context.supabase
         .from("invoices")
-        .select("id, number, status, subject, subtotal_cents, discount_cents, tax_rate_bp, tax_cents, surcharge_cents, total_cents, amount_cents, currency, issue_date, due_date, sent_at, paid_at, card_surcharge, allow_card, allow_venmo, cleanings_count, payment_terms_days, bundle_month, job_id, client_id, property_id, client_message, terms_text, client:clients(id, first_name, last_name, service_address), property:client_properties(id, label, address)")
+        .select("id, number, status, subject, subtotal_cents, discount_cents, tax_rate_bp, tax_cents, surcharge_cents, total_cents, amount_cents, paid_cents, balance_cents, currency, issue_date, due_date, sent_at, sent_by, sent_method, paid_at, archived_at, card_surcharge, allow_card, allow_venmo, cleanings_count, payment_terms_days, bundle_month, job_id, client_id, property_id, client_message, terms_text, tenant_id, client:clients(id, first_name, last_name, service_address, preferred_payment_method, preferred_delivery, pays_by_check), property:client_properties(id, label, address)")
         .eq("id", data.id)
         .maybeSingle(),
       context.supabase
@@ -75,7 +168,13 @@ export const getInvoice = createServerFn({ method: "POST" })
     const client = inv.client
       ? { ...(inv.client as { id: string; first_name: string | null; last_name: string | null; service_address: string | null }), email: contact.email, phone: contact.phone, billing_address: contact.billing_address }
       : null;
-    return { ...inv, client, line_items: items ?? [] };
+    let sentByName: string | null = null;
+    if ((inv as any).sent_by) {
+      const { data: who } = await context.supabase.from("profiles").select("full_name").eq("id", (inv as any).sent_by).maybeSingle();
+      sentByName = (who?.full_name as string | null) ?? null;
+    }
+    const surcharge = await surchargeSetting(context.supabase, (inv as any).tenant_id);
+    return { ...inv, client, line_items: items ?? [], sent_by_name: sentByName, surcharge_available: surcharge.enabled, surcharge_bp: surcharge.bp };
   });
 
 // ============= Toggle card surcharge =============
@@ -88,14 +187,18 @@ export const setCardSurcharge = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: inv, error: ge } = await context.supabase
       .from("invoices")
-      .select("subtotal_cents, discount_cents, tax_rate_bp")
+      .select("subtotal_cents, discount_cents, tax_rate_bp, tenant_id, status")
       .eq("id", data.id)
       .maybeSingle();
     if (ge) throw new Error(ge.message);
     if (!inv) throw new Error("Invoice not found");
+    if (inv.status !== "draft") throw new Error("The card surcharge can only be changed while the invoice is a draft.");
+    const setting = await surchargeSetting(context.supabase, inv.tenant_id);
+    if (data.enabled && !setting.enabled)
+      throw new Error("The credit card surcharge is switched off until credit-only charging has been verified.");
     const taxable = Math.max(inv.subtotal_cents - (inv.discount_cents ?? 0), 0);
     const tax = Math.round((taxable * (inv.tax_rate_bp ?? 0)) / 10000);
-    const surcharge = data.enabled ? calcSurcharge(inv.subtotal_cents) : 0;
+    const surcharge = data.enabled ? calcCardSurcharge(inv.subtotal_cents, setting.bp) : 0;
     const total = taxable + tax + surcharge;
     const { error } = await context.supabase
       .from("invoices")
@@ -177,8 +280,8 @@ async function composeInvoiceEmail(supabase: any, invoiceId: string, toEmail?: s
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (!to && inv.client_id) {
       const { data: cl } = await supabaseAdmin
-        .from("clients").select("email").eq("id", inv.client_id).eq("tenant_id", inv.tenant_id).maybeSingle();
-      to = ((cl as any)?.email as string | null) ?? null;
+        .from("clients").select("email, billing_email").eq("id", inv.client_id).eq("tenant_id", inv.tenant_id).maybeSingle();
+      to = ((cl as any)?.billing_email as string | null) || ((cl as any)?.email as string | null) || null;
     }
 
     const { data: biz } = await (supabaseAdmin as any)
@@ -280,14 +383,17 @@ export const sendInvoice = createServerFn({ method: "POST" })
     if (!to) throw new Error("Enter an email address to send this invoice to.");
     // Invoices go only to an address saved on the invoice's client (main or secondary email).
     {
-      const { data: invRow } = await context.supabase.from("invoices").select("client_id, tenant_id").eq("id", data.id).maybeSingle();
+      const { data: invRow } = await (context.supabase as any).from("invoices").select("client_id, tenant_id, archived_at, status").eq("id", data.id).maybeSingle();
       if (!invRow?.client_id) throw new Error("Add a client to this invoice before sending it.");
+      if (invRow.archived_at) throw new Error("This draft is archived. Restore it before sending.");
+      if (invRow.status === "paid" || invRow.status === "void" || invRow.status === "cancelled")
+        throw new Error("A paid or voided invoice can't be sent again.");
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: cl } = await (supabaseAdmin as any)
-        .from("clients").select("email, secondary_email").eq("id", invRow.client_id).eq("tenant_id", invRow.tenant_id).maybeSingle();
-      const allowed = [cl?.email, cl?.secondary_email].filter(Boolean).map((e: string) => e.trim().toLowerCase());
+        .from("clients").select("email, secondary_email, billing_email").eq("id", invRow.client_id).eq("tenant_id", invRow.tenant_id).maybeSingle();
+      const allowed = [cl?.email, cl?.secondary_email, cl?.billing_email].filter(Boolean).map((e: string) => e.trim().toLowerCase());
       if (!allowed.includes(to.trim().toLowerCase()))
-        throw new Error("Invoices can only be sent to the client's saved email. Update the client's email first to use a different address.");
+        throw new Error("Invoices can only be sent to an email saved on the client (main, second or billing). Update the client first to use a different address.");
     }
 
     const { sendLovableEmail } = await import("@lovable.dev/email-js");
@@ -311,7 +417,7 @@ export const sendInvoice = createServerFn({ method: "POST" })
 
     const { error } = await context.supabase
       .from("invoices")
-      .update({ status: "sent", sent_at: new Date().toISOString() })
+      .update({ status: "sent", sent_at: new Date().toISOString(), sent_by: context.userId, sent_method: "email" } as never)
       .eq("id", data.id);
     if (error) throw new Error(error.message);
 
@@ -320,15 +426,17 @@ export const sendInvoice = createServerFn({ method: "POST" })
 
 // ============= Delete =============
 
-/** Permanently delete an invoice and its lines. Owners/managers only. */
+/** Permanently delete a draft invoice and its lines. Owners/managers only. */
 export const deleteInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
     if (!isMgr) throw new Error("Only owners and managers can delete invoices.");
-    const { data: inv } = await context.supabase.from("invoices").select("id").eq("id", data.id).maybeSingle();
+    const { data: inv } = await context.supabase.from("invoices").select("id, status, paid_cents").eq("id", data.id).maybeSingle();
     if (!inv) throw new Error("Invoice not found");
+    if (inv.status !== "draft" || ((inv as any).paid_cents ?? 0) > 0)
+      throw new Error("Only a draft can be deleted. Void a sent invoice instead so its history is kept.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin.from("invoice_line_items").delete().eq("invoice_id", data.id);
     const { error } = await supabaseAdmin.from("invoices").delete().eq("id", data.id);
@@ -355,7 +463,7 @@ export const unsendInvoice = createServerFn({ method: "POST" })
 
     const { error } = await context.supabase
       .from("invoices")
-      .update({ status: "draft", sent_at: null })
+      .update({ status: "draft", sent_at: null, sent_by: null, sent_method: null } as never)
       .eq("id", data.id);
     if (error) throw new Error(error.message);
 
@@ -375,30 +483,185 @@ export const unsendInvoice = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-// ============= Mark paid / cancel =============
+// ============= Mark as sent / void =============
 
-export const markInvoicePaid = createServerFn({ method: "POST" })
+/**
+ * Jobber-style "Mark as Sent": the draft becomes an outstanding invoice with an issue date and
+ * due date, and NOTHING goes to the client — no email, text or phone notice, and no payment.
+ */
+export const markInvoiceSent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({
+      id: z.string().uuid(),
+      issue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      payment_terms_days: z.number().int().min(0).max(365).nullable(),
+      due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    if (data.payment_terms_days == null && !data.due_date) throw new Error("Choose payment terms or a due date.");
+    const { data: out, error } = await (context.supabase as any).rpc("mark_invoice_sent", {
+      _invoice: data.id,
+      _issue_date: data.issue_date,
+      _terms_days: data.payment_terms_days ?? 0,
+      _due_date: data.payment_terms_days == null ? data.due_date : null,
+    });
+    if (error) throw new Error(error.message);
+    return out as { ok: true; issue_date: string; due_date: string };
+  });
+
+/** Void an unpaid invoice: it stays on record but is no longer owed. Nothing is sent. */
+export const voidInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    await requireManager(context, "void invoices");
+    const { data: inv } = await context.supabase.from("invoices").select("id, status, paid_cents").eq("id", data.id).maybeSingle();
+    if (!inv) throw new Error("Invoice not found");
+    if (inv.status === "paid" || ((inv as any).paid_cents ?? 0) > 0) throw new Error("An invoice with a payment on it can't be voided.");
     const { error } = await context.supabase
       .from("invoices")
-      .update({ status: "paid", paid_at: new Date().toISOString() })
+      .update({ status: "void" })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
 
-export const cancelInvoice = createServerFn({ method: "POST" })
+/** Pick the due date by hand on a draft; the terms then read "Custom due date". */
+export const setInvoiceDueDate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .inputValidator((input: unknown) =>
+    z.object({ id: z.string().uuid(), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(input),
+  )
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
-      .from("invoices")
-      .update({ status: "cancelled" })
-      .eq("id", data.id);
+    await requireManager(context, "change due dates");
+    const { data: inv } = await context.supabase.from("invoices").select("id, status, issue_date").eq("id", data.id).maybeSingle();
+    if (!inv) throw new Error("Invoice not found");
+    if (inv.status !== "draft") throw new Error("The due date can only be changed while the invoice is a draft.");
+    if (inv.issue_date && data.due_date < String(inv.issue_date).slice(0, 10)) throw new Error("The due date cannot be before the issue date.");
+    const { error } = await context.supabase.from("invoices")
+      .update({ due_date: data.due_date, payment_terms_days: null } as never).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+// ============= Ready to invoice (dashboard) =============
+
+export type ReadyInvoice = {
+  id: string; number: string; total_cents: number; issue_date: string | null; bundle_month: string | null;
+  cleanings_count: number | null; client_name: string; property: string | null; service_date: string | null;
+  preferred_method: string | null; preferred_delivery: string | null; bill_monthly: boolean;
+};
+
+/** Drafts waiting for review. Month-end drafts whose month isn't over are listed separately. */
+export const getReadyToInvoice = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await requireManager(context, "see invoices");
+    const sb = context.supabase as any;
+    const { data: rows, error, count } = await sb.from("invoices")
+      .select("id, number, total_cents, issue_date, bundle_month, cleanings_count, client:clients(first_name, last_name, preferred_payment_method, preferred_delivery, pays_by_check, bill_monthly), property:client_properties(label), lines:invoice_line_items(service_date)", { count: "exact" })
+      .eq("status", "draft").is("archived_at", null)
+      .order("issue_date", { ascending: false }).order("created_at", { ascending: false }).order("id")
+      .limit(300);
+    if (error) throw new Error(error.message);
+    const today = pacificToday();
+    const ready: ReadyInvoice[] = [];
+    const monthly: ReadyInvoice[] = [];
+    for (const r of (rows ?? []) as any[]) {
+      const dates = ((r.lines ?? []) as { service_date: string | null }[]).map((l) => l.service_date).filter(Boolean).sort() as string[];
+      const item: ReadyInvoice = {
+        id: r.id, number: r.number, total_cents: r.total_cents ?? 0, issue_date: r.issue_date, bundle_month: r.bundle_month,
+        cleanings_count: r.cleanings_count,
+        client_name: [r.client?.first_name, r.client?.last_name].filter(Boolean).join(" ") || "—",
+        property: r.property?.label ?? null,
+        service_date: dates.length ? dates[dates.length - 1]! : null,
+        preferred_method: r.client?.preferred_payment_method ?? (r.client?.pays_by_check ? "check" : null),
+        preferred_delivery: r.client?.preferred_delivery ?? null,
+        bill_monthly: !!r.client?.bill_monthly,
+      };
+      (isMonthlyInProgress(item, today) ? monthly : ready).push(item);
+    }
+    const sum = (list: ReadyInvoice[]) => list.reduce((s, i) => s + i.total_cents, 0);
+    return {
+      ready, monthly,
+      ready_cents: sum(ready), monthly_cents: sum(monthly),
+      truncated: ((count as number | null) ?? 0) > (rows ?? []).length,
+    };
+  });
+
+// ============= One-time clean-up of old drafts =============
+
+const cutoffSchema = z.object({ cutoff: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+
+/** Exactly which unsent, unpaid drafts a cutoff date would archive — also the backup download. */
+export const previewDraftArchive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => cutoffSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: isOwner } = await context.supabase.rpc("is_owner" as never);
+    if (!isOwner) throw new Error("Only an owner can archive draft invoices.");
+    const sb = context.supabase as any;
+    const rows: any[] = [];
+    for (let from = 0; ; from += 500) {
+      const { data: page, error } = await sb.from("invoices")
+        .select("id, number, subject, issue_date, due_date, total_cents, bundle_month, created_at, client:clients(first_name, last_name), property:client_properties(label), lines:invoice_line_items(description, service_date, line_total_cents)")
+        .eq("status", "draft").is("archived_at", null).eq("paid_cents", 0).lte("issue_date", data.cutoff)
+        .order("issue_date").order("id").range(from, from + 499);
+      if (error) throw new Error(error.message);
+      rows.push(...(page ?? []));
+      if ((page ?? []).length < 500) break;
+    }
+    const backup = rows.map((r) => ({
+      invoice_number: r.number,
+      client: [r.client?.first_name, r.client?.last_name].filter(Boolean).join(" "),
+      property: r.property?.label ?? "",
+      subject: r.subject ?? "",
+      issue_date: r.issue_date ?? "",
+      due_date: r.due_date ?? "",
+      month_end_invoice: r.bundle_month ? String(r.bundle_month).slice(0, 7) : "",
+      total: ((r.total_cents ?? 0) / 100).toFixed(2),
+      cleanings: (r.lines ?? []).length,
+      lines: ((r.lines ?? []) as any[])
+        .map((l) => `${l.service_date ?? ""} ${l.description} $${((l.line_total_cents ?? 0) / 100).toFixed(2)}`.trim()).join(" | "),
+      created: r.created_at ?? "",
+    }));
+    return { count: rows.length, cents: rows.reduce((s, r) => s + (r.total_cents ?? 0), 0), backup };
+  });
+
+/** Archive the reviewed drafts. Nothing is sent, paid, deleted or counted as income; it can be undone. */
+export const archiveDraftInvoices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => cutoffSchema.extend({ expected_count: z.number().int().min(0) }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: out, error } = await (context.supabase as any).rpc("archive_draft_invoices", { _cutoff: data.cutoff, _expected_count: data.expected_count });
+    if (error) throw new Error(error.message);
+    return out as { count: number; cents: number };
+  });
+
+/** Bring archived drafts back as ordinary drafts (one, several, or all of them). */
+export const restoreArchivedInvoices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ ids: z.array(z.string().uuid()).max(2000).nullable() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: n, error } = await (context.supabase as any).rpc("restore_archived_invoices", { _ids: data.ids });
+    if (error) throw new Error(error.message);
+    return { restored: (n as number | null) ?? 0 };
+  });
+
+export type UninvoicedCleaning = {
+  job_id: string; scheduled_start: string; client_id: string | null; client_name: string | null;
+  property_label: string | null; service_name: string | null; price_cents: number | null;
+};
+
+/** Finished cleanings that never got an invoice. For review only — nothing is created from this list. */
+export const listUninvoicedCleanings = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<UninvoicedCleaning[]> => {
+    const { data, error } = await (context.supabase as any).rpc("uninvoiced_completed_jobs");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as UninvoicedCleaning[];
   });
 
 // ============= Monthly bundle =============
@@ -441,7 +704,7 @@ export const createMonthlyBundle = createServerFn({ method: "POST" })
     // Existing draft bundle for this month (reuse it so attached photos are kept)
     const { data: bundle } = await sb
       .from("invoices").select("id, number")
-      .eq("client_id", data.client_id).eq("bundle_month", monthStart).eq("status", "draft")
+      .eq("client_id", data.client_id).eq("bundle_month", monthStart).eq("status", "draft").is("archived_at", null)
       .order("created_at").limit(1).maybeSingle();
 
     // Jobs already on a sent/paid invoice stay where they are
@@ -638,10 +901,11 @@ export const setLineItemHours = createServerFn({ method: "POST" })
 async function refreshInvoiceTotals(sb: any, invoiceId: string, cardSurcharge: boolean) {
   const { data: lines } = await sb.from("invoice_line_items").select("line_total_cents").eq("invoice_id", invoiceId);
   const subtotal = (lines ?? []).reduce((s: number, l: any) => s + (l.line_total_cents ?? 0), 0);
-  const { data: invRow } = await sb.from("invoices").select("discount_cents, tax_rate_bp").eq("id", invoiceId).maybeSingle();
+  const { data: invRow } = await sb.from("invoices").select("discount_cents, tax_rate_bp, tenant_id").eq("id", invoiceId).maybeSingle();
+  const setting = await surchargeSetting(sb, invRow?.tenant_id);
   const taxable = Math.max(subtotal - (invRow?.discount_cents ?? 0), 0);
   const tax = Math.round((taxable * (invRow?.tax_rate_bp ?? 0)) / 10000);
-  const surcharge = cardSurcharge ? calcSurcharge(subtotal) : 0;
+  const surcharge = cardSurcharge ? calcCardSurcharge(subtotal, setting.bp) : 0;
   const total = taxable + tax + surcharge;
   const { error: ie } = await sb.from("invoices")
     .update({ subtotal_cents: subtotal, tax_cents: tax, surcharge_cents: surcharge, total_cents: total, amount_cents: total })
@@ -722,8 +986,8 @@ async function verifyProperty(sb: any, tenantId: string, clientId: string, prope
   return propertyId;
 }
 
-function editorTotals(data: InvoiceEditorInput) {
-  return computeInvoiceTotals(data.line_items, data.discount_cents, data.tax_rate_bp, data.card_surcharge);
+function editorTotals(data: InvoiceEditorInput, surcharge: { enabled: boolean; bp: number }) {
+  return computeInvoiceTotals(data.line_items, data.discount_cents, data.tax_rate_bp, data.card_surcharge && surcharge.enabled, surcharge.bp);
 }
 
 async function insertEditorLines(
@@ -758,13 +1022,15 @@ export const getInvoiceEditorDefaults = createServerFn({ method: "POST" })
     if (!prof) throw new Error("No profile");
     const { data: tenant, error } = await context.supabase
       .from("tenants")
-      .select("payment_terms_days, invoice_message_default, invoice_terms_default")
+      .select("payment_terms_days, invoice_message_default, invoice_terms_default, card_surcharge_enabled, card_surcharge_bp")
       .eq("id", prof.tenant_id).maybeSingle();
     if (error) throw new Error(error.message);
     return {
       payment_terms_days: (tenant as any)?.payment_terms_days ?? 14,
       invoice_message_default: (tenant as any)?.invoice_message_default ?? "",
       invoice_terms_default: (tenant as any)?.invoice_terms_default ?? "",
+      card_surcharge_enabled: !!(tenant as any)?.card_surcharge_enabled,
+      card_surcharge_bp: ((tenant as any)?.card_surcharge_bp as number | undefined) ?? CARD_SURCHARGE_BP,
     };
   });
 
@@ -798,7 +1064,9 @@ export const createInvoice = createServerFn({ method: "POST" })
     const tenantId = await requireInvoiceManager(context);
     const sb = context.supabase;
     const propertyId = await verifyProperty(sb, tenantId, data.client_id, data.property_id);
-    const totals = editorTotals(data);
+    const surcharge = await surchargeSetting(sb, tenantId);
+    data.card_surcharge = data.card_surcharge && surcharge.enabled;
+    const totals = editorTotals(data, surcharge);
     const { data: num, error: ne } = await sb.rpc("next_invoice_number", { _tenant: tenantId, _issue_date: data.issue_date });
     if (ne || !num) throw new Error(ne?.message ?? "Could not generate invoice number");
     const { data: invoice, error } = await sb
@@ -867,6 +1135,8 @@ export const updateInvoice = createServerFn({ method: "POST" })
     if (ge) throw new Error(ge.message);
     if (!inv) throw new Error("Invoice not found");
     if (inv.status !== "draft") throw new Error("Only draft invoices can be edited. Un-send it first.");
+    const surcharge = await surchargeSetting(sb, tenantId);
+    data.card_surcharge = data.card_surcharge && surcharge.enabled;
     const propertyId = await verifyProperty(sb, tenantId, data.client_id, data.property_id);
     // Job-linked lines stay untouched; include them in the totals.
     const { data: jobLines, error: jlErr } = await sb.from("invoice_line_items")
@@ -897,6 +1167,7 @@ export const updateInvoice = createServerFn({ method: "POST" })
       data.discount_cents,
       data.tax_rate_bp,
       data.card_surcharge,
+      surcharge.bp,
     );
     const { error } = await sb
       .from("invoices")

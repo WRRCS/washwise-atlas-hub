@@ -10,30 +10,32 @@ export type InvoiceTotals = {
   total_cents: number;
 };
 
-const SURCHARGE_RATE = 0.03;
-const SURCHARGE_FIXED = 30; // 30 cents
+/** Credit card surcharge: exactly this share of the pre-discount subtotal, with no flat fee added. */
+export const CARD_SURCHARGE_BP = 300;
 
-/** Card surcharge keeps the existing rule: 3% + $0.30 on the pre-discount subtotal. */
-export function calcCardSurcharge(subtotalCents: number) {
+/** 3% of the subtotal by default, e.g. $200.00 → $6.00. Never more than 3%. */
+export function calcCardSurcharge(subtotalCents: number, rateBp: number = CARD_SURCHARGE_BP) {
   if (subtotalCents <= 0) return 0;
-  return Math.round(subtotalCents * SURCHARGE_RATE) + SURCHARGE_FIXED;
+  const bp = Math.min(Math.max(rateBp, 0), CARD_SURCHARGE_BP);
+  return Math.round((subtotalCents * bp) / 10000);
 }
 
 /**
  * Totals: tax applies to the discounted subtotal; the card surcharge (when
- * enabled) follows the existing rule on the full subtotal.
+ * enabled) is a plain percentage of the full subtotal.
  */
 export function computeInvoiceTotals(
   lines: InvoiceLineInput[],
   discountCents: number,
   taxRateBp: number,
   cardSurcharge: boolean,
+  surchargeBp: number = CARD_SURCHARGE_BP,
 ): InvoiceTotals {
   const subtotal = lines.reduce((sum, l) => sum + Math.round(l.quantity * l.unit_price_cents), 0);
   const discount = Math.min(Math.max(discountCents, 0), subtotal);
   const taxable = subtotal - discount;
   const tax = Math.round((taxable * taxRateBp) / 10000);
-  const surcharge = cardSurcharge ? calcCardSurcharge(subtotal) : 0;
+  const surcharge = cardSurcharge ? calcCardSurcharge(subtotal, surchargeBp) : 0;
   return {
     subtotal_cents: subtotal,
     discount_cents: discount,
