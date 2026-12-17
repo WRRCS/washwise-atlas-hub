@@ -3063,6 +3063,49 @@ export type Database = {
           },
         ]
       }
+      practice_identities: {
+        Row: {
+          created_at: string
+          last_entered_at: string | null
+          practice_tenant_id: string
+          practice_user_id: string
+          real_tenant_id: string
+          real_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          last_entered_at?: string | null
+          practice_tenant_id: string
+          practice_user_id: string
+          real_tenant_id: string
+          real_user_id: string
+        }
+        Update: {
+          created_at?: string
+          last_entered_at?: string | null
+          practice_tenant_id?: string
+          practice_user_id?: string
+          real_tenant_id?: string
+          real_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practice_identities_practice_tenant_id_fkey"
+            columns: ["practice_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_identities_real_tenant_id_fkey"
+            columns: ["real_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           address: string | null
@@ -4238,6 +4281,7 @@ export type Database = {
           invoicing_activation_date: string | null
           invoicing_activation_set_at: string | null
           invoicing_activation_set_by: string | null
+          is_practice: boolean
           late_fee_percent: number | null
           legal_name: string | null
           locale: string
@@ -4246,6 +4290,7 @@ export type Database = {
           onboarding_completed: boolean
           payment_terms_days: number | null
           plan_tier: string
+          practice_of: string | null
           primary_color: string | null
           quiet_hours: Json | null
           reminder_lead_hours: number
@@ -4282,6 +4327,7 @@ export type Database = {
           invoicing_activation_date?: string | null
           invoicing_activation_set_at?: string | null
           invoicing_activation_set_by?: string | null
+          is_practice?: boolean
           late_fee_percent?: number | null
           legal_name?: string | null
           locale?: string
@@ -4290,6 +4336,7 @@ export type Database = {
           onboarding_completed?: boolean
           payment_terms_days?: number | null
           plan_tier?: string
+          practice_of?: string | null
           primary_color?: string | null
           quiet_hours?: Json | null
           reminder_lead_hours?: number
@@ -4325,6 +4372,7 @@ export type Database = {
           invoicing_activation_date?: string | null
           invoicing_activation_set_at?: string | null
           invoicing_activation_set_by?: string | null
+          is_practice?: boolean
           late_fee_percent?: number | null
           legal_name?: string | null
           locale?: string
@@ -4333,6 +4381,7 @@ export type Database = {
           onboarding_completed?: boolean
           payment_terms_days?: number | null
           plan_tier?: string
+          practice_of?: string | null
           primary_color?: string | null
           quiet_hours?: Json | null
           reminder_lead_hours?: number
@@ -4345,7 +4394,15 @@ export type Database = {
           track_gps?: boolean
           website?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tenants_practice_of_fkey"
+            columns: ["practice_of"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       time_entries: {
         Row: {
@@ -4988,6 +5045,38 @@ export type Database = {
         Args: { _created: string; _id: string; _issue: string; _job: string }
         Returns: string
       }
+      _practice_job: {
+        Args: {
+          _client: string
+          _crew: string[]
+          _day: string
+          _done: boolean
+          _hours: number
+          _notes?: string
+          _price: number
+          _property: string
+          _start: string
+          _svc: string
+          _t: string
+        }
+        Returns: string
+      }
+      _practice_pay: {
+        Args: {
+          _inv: string
+          _method: string
+          _note: string
+          _received: string
+          _reference: string
+          _tip?: number
+        }
+        Returns: string
+      }
+      _practice_send: {
+        Args: { _due?: string; _inv: string; _issue: string }
+        Returns: undefined
+      }
+      _practice_wipe: { Args: { _t: string }; Returns: undefined }
       _reports_can_cpni: { Args: Record<PropertyKey, never>; Returns: boolean }
       _reports_guard: { Args: Record<PropertyKey, never>; Returns: undefined }
       admin_correct_drive: {
@@ -5168,6 +5257,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      ensure_practice_tenant: { Args: { _real: string }; Returns: string }
       get_client_retention: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5257,6 +5347,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      is_practice_tenant: { Args: { _tenant: string }; Returns: boolean }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       job_visible_to_staff: { Args: { _job: string }; Returns: boolean }
       log_platform_action: {
@@ -5325,6 +5416,8 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      practice_mode_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      practice_seed: { Args: { _t: string }; Returns: undefined }
       preview_invoicing_activation: { Args: { _date: string }; Returns: Json }
       preview_plan_change: { Args: { _target_tier: string }; Returns: Json }
       publish_schedule: {
@@ -5485,6 +5578,7 @@ export type Database = {
           status: string
         }[]
       }
+      reset_practice_data: { Args: Record<PropertyKey, never>; Returns: Json }
       restore_archived_invoices: { Args: { _ids?: string[] }; Returns: number }
       resync_employee_appointment_reminders: {
         Args: { _user_ids: string[] }

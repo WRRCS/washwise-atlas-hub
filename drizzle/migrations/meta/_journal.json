@@ -673,6 +673,13 @@
       "when": 1797492130971,
       "tag": "0095_invoicing_activation_date_and_historical_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797544022070,
+      "tag": "0096_practice_mode",
+      "breakpoints": true
     }
   ]
 }
