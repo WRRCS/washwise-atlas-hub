@@ -7,7 +7,10 @@
 - [x] Dashboard Ready to Invoice and Monthly Billing in Progress; client Billing preferences; Create similar invoice; Print or save PDF; surcharge exactly 3%, switched off and shown in Business Settings.
 - [x] 469 unit tests pass; tests/invoicing-phase1.regression.sql passed and rolled back (no residue, 136 drafts and numbering unchanged, no message queued).
 - [ ] Signed-in click-through of the new invoice screens, dashboard sections, billing preferences and print view — not done (preview sign-in unavailable). No card payment exercised.
-- [ ] tests/tips-access-and-distribution.regression.sql still expects the old automatic tip split and needs updating to the held-tip rule.
+- [x] tests/tips-access-and-distribution.regression.sql updated to the held-tip rule (one unassigned Needs Review tip, nothing auto-split, cleaners see nothing until assigned and released); passed Dec 17 and rolled back with no residue.
+- [ ] Practice mode (Dec 17 request): NOT built — Leslie asked for the isolation approach, cost and effort first. Proposed: separate practice business (own tenant) with fictional records, hard blocks on email/text/push/Stripe, reset button, two practice sign-ins. Waits on her go-ahead.
+- [ ] Automatic credit-only 3% card fee (Dec 17 clarification): investigation and plan delivered only; nothing enabled. Needs the pay page moved from the hosted checkout form to a card form that reads card type before charging, 30-day card-network notice, and a proven test payment. Waits on her go-ahead.
+- [ ] Preview sign-in: Leslie's Lovable account email matches no app account; a sign-in as her existing app account needs her one-time approval card (no credential or permission change).
 - [ ] Later phase, waiting on Leslie: invoice texting / email-and-text, receipts, reminders and overdue follow-up, credit-only surcharge (needs a proven card payment), Stripe fee tracking, partial payments (currently refused by her rule).
 
 ## Photo reliability Phase 2

@@ -1,4 +1,4 @@
--- Payment-tip privacy and distribution regression. All fixtures and role changes roll back.
+-- Payment-tip rule: held for manual administrator review and distribution; private until released. All fixtures and role changes roll back.
 DO $$
 DECLARE
   tid uuid;
@@ -50,15 +50,21 @@ BEGIN
       (pay2, tid, inv2, 'manual', 15000, 15000, 'succeeded', '2026-12-15 20:00+00'),
       (pay3, tid, inv3, 'manual', 16000, 16000, 'succeeded', '2026-12-15 20:00+00');
 
+    -- Current rule: nothing is split automatically. The $40 paid above the invoice is held as ONE
+    -- unassigned Needs Review tip for an administrator to assign by hand.
     SELECT count(*) INTO seen FROM public.tips WHERE payment_id = pay1;
-    IF seen <> 2 THEN RAISE EXCEPTION 'Two eligible employees should receive two rows, got %', seen; END IF;
-    SELECT count(*) INTO seen FROM public.tips WHERE payment_id = pay1 AND employee_id IN (own, mgr);
-    IF seen <> 0 THEN RAISE EXCEPTION 'Owner or manager received an automatic allocation'; END IF;
-    SELECT amount_cents INTO cents FROM public.tips WHERE payment_id = pay1 AND employee_id = emp1;
-    IF cents <> 2000 THEN RAISE EXCEPTION 'First employee should receive $20 of $40, got % cents', cents; END IF;
-    SELECT amount_cents INTO cents FROM public.tips WHERE payment_id = pay1 AND employee_id = emp2;
-    IF cents <> 2000 THEN RAISE EXCEPTION 'Second employee should receive $20 of $40, got % cents', cents; END IF;
-    SELECT id INTO allocation FROM public.tips WHERE payment_id = pay1 AND employee_id = emp1;
+    IF seen <> 1 THEN RAISE EXCEPTION 'A payment tip should be held as one record, got %', seen; END IF;
+    SELECT count(*) INTO seen FROM public.tips
+     WHERE payment_id = pay1 AND employee_id IS NULL AND amount_cents = 4000 AND total_tip_cents = 4000
+       AND distribution_status = 'needs_review' AND NOT employee_released AND NOT COALESCE(paid, false);
+    IF seen <> 1 THEN RAISE EXCEPTION 'The held tip should be $40, unassigned, Needs Review, unreleased and unpaid'; END IF;
+    SELECT count(*) INTO seen FROM public.tips WHERE payment_id = pay1 AND employee_id IS NOT NULL;
+    IF seen <> 0 THEN RAISE EXCEPTION 'A tip was assigned to someone automatically'; END IF;
+    -- The suggestion list for the administrator names the two employees only, never the owner or manager.
+    SELECT count(*) INTO seen FROM public.tips
+     WHERE payment_id = pay1 AND eligible_employee_ids @> ARRAY[emp1, emp2]
+       AND NOT eligible_employee_ids && ARRAY[own, mgr] AND cardinality(eligible_employee_ids) = 2;
+    IF seen <> 1 THEN RAISE EXCEPTION 'Eligible list should hold the two employees and exclude owner and manager'; END IF;
 
     SELECT count(*) INTO seen FROM public.tips WHERE payment_id = pay2 AND employee_id IS NULL AND distribution_status = 'needs_review';
     IF seen <> 1 THEN RAISE EXCEPTION 'No recorded work should create one unassigned Needs Review tip'; END IF;
@@ -67,7 +73,15 @@ BEGIN
 
     UPDATE public.payments SET status = 'succeeded' WHERE id = pay1;
     SELECT count(*) INTO seen FROM public.tips WHERE payment_id = pay1;
-    IF seen <> 2 THEN RAISE EXCEPTION 'Repeated successful payment update duplicated tips'; END IF;
+    IF seen <> 1 THEN RAISE EXCEPTION 'Repeated successful payment update duplicated tips'; END IF;
+
+    -- While held, no cleaner can see it.
+    PERFORM set_config('request.jwt.claim.sub', emp1::text, true);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', emp1, 'role', 'authenticated')::text, true);
+    PERFORM set_config('role', 'authenticated', true);
+    SELECT count(*) INTO seen FROM public.tips WHERE payment_id IN (pay1, pay2, pay3);
+    PERFORM set_config('role', 'postgres', true);
+    IF seen <> 0 THEN RAISE EXCEPTION 'A cleaner saw % held tips', seen; END IF;
 
     -- A manager can designate the whole $40 to one employee; correction makes it private again.
     PERFORM set_config('request.jwt.claim.sub', mgr::text, true);
@@ -128,5 +142,5 @@ BEGIN
   EXCEPTION WHEN SQLSTATE 'ZX001' THEN passed := true;
   END;
   IF NOT passed THEN RAISE EXCEPTION 'tip access/distribution test did not complete'; END IF;
-  RAISE NOTICE 'tip privacy, release, split, exclusion, review and duplicate checks passed; fixtures rolled back';
+  RAISE NOTICE 'tip held-for-review, manual assignment, privacy, release and duplicate checks passed; fixtures rolled back';
 END $$;
