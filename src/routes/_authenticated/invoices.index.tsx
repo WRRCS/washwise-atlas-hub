@@ -32,6 +32,8 @@ import {
 import { dueDateFrom } from "@/lib/payment-terms";
 import { formatDate } from "@/lib/invoice-email";
 import { downloadCsv } from "@/lib/csv";
+import { getInvoicingStatus } from "@/lib/invoicing-activation.functions";
+import { invoicingState } from "@/lib/invoice-rules";
 import {
   Layers, Plus, Search, ArrowUp, ArrowDown, ChevronDown, ChevronRight, Archive, ArchiveRestore, Download, AlertTriangle, MoreHorizontal,
 } from "lucide-react";
@@ -90,6 +92,7 @@ const VIEW_TABS: { view: InvoiceView; label: string }[] = [
   { view: "paid", label: "Paid" },
   { view: "void", label: "Voided" },
   { view: "archived", label: "Archived" },
+  { view: "historical", label: "Before start date" },
 ];
 
 const PERIODS = ["This month", "Last month", "Last 30 days", "This year"] as const;
@@ -162,6 +165,10 @@ function InvoicesPage() {
     placeholderData: keepPreviousData,
   });
   const { data: clients = [] } = useQuery({ queryKey: ["clients"], queryFn: () => clientsFn({}) });
+  const invoicingFn = useServerFn(getInvoicingStatus);
+  const { data: invoicing } = useQuery({ queryKey: ["invoicing-status"], queryFn: () => invoicingFn(), retry: false });
+  const invoicingNow = invoicing ? invoicingState(invoicing.active_date, invoicing.today) : null;
+  const historicalOpen = invoicing ? invoicing.drafts.count + invoicing.sent.count + invoicing.paid.count : 0;
 
   const [bundleOpen, setBundleOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -215,6 +222,27 @@ function InvoicesPage() {
       />
       <div className="max-w-7xl mx-auto w-full px-6 md:px-8 py-6 space-y-4">
         <PaymentsNeedingReview />
+
+        {invoicing && invoicingNow !== "active" && (
+          <div className="rounded-xl bg-warning/10 ring-1 ring-warning/30 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3">
+            <p>
+              {invoicingNow === "paused"
+                ? "No official invoicing start date is chosen yet, so finished cleanings are not creating invoices."
+                : `Invoicing starts with cleanings on ${formatDate(invoicing.active_date!)}. Until then, finished cleanings are not creating invoices.`}
+            </p>
+            <Link to="/settings/business" className="text-brand font-medium hover:underline whitespace-nowrap">Business Settings</Link>
+          </div>
+        )}
+        {invoicing?.active_date && historicalOpen > 0 && view !== "historical" && (
+          <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3">
+            <p>
+              {historicalOpen} {historicalOpen === 1 ? "invoice" : "invoices"} from before {formatDate(invoicing.active_date)} {historicalOpen === 1 ? "is" : "are"} flagged as
+              historical and left out of these totals ({invoicing.drafts.count} draft, {invoicing.sent.count} sent, {invoicing.paid.count} paid).
+            </p>
+            <button type="button" className="text-brand font-medium hover:underline whitespace-nowrap"
+              onClick={() => setSearch({ view: "historical", paid_from: undefined, paid_to: undefined })}>Review them</button>
+          </div>
+        )}
 
         {/* Overview */}
         <section aria-label="Invoice overview" className="space-y-3">
@@ -270,7 +298,7 @@ function InvoicesPage() {
         {/* Filters */}
         <div className="bg-card rounded-xl ring-1 ring-black/5 p-4 space-y-3">
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Invoice status">
-            {VIEW_TABS.map((t) => (
+            {VIEW_TABS.filter((t) => t.view !== "historical" || !!invoicing?.active_date || view === "historical").map((t) => (
               <button
                 key={t.view}
                 type="button"
@@ -331,6 +359,12 @@ function InvoicesPage() {
           )}
         </div>
 
+        {view === "historical" && (
+          <p className="text-sm text-muted-foreground">
+            Invoices for cleanings before your official start date. They are kept exactly as they were for your review and are left out of balances,
+            money owed, past due, revenue, reports and what clients see.
+          </p>
+        )}
         {view === "archived" && total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-card rounded-xl ring-1 ring-black/5 px-4 py-3 text-sm">
             <p className="text-muted-foreground">Archived drafts are kept on record but left out of every total, list and report.</p>
@@ -426,6 +460,7 @@ function InvoiceRow({ inv, today }: { inv: InvoiceListRow; today: string }) {
         <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap ${STATUS_CLASS[status]}`}>
           {STATUS_LABEL[status]}
         </span>
+        {inv.is_historical && <p className="text-[11px] text-muted-foreground mt-0.5">Before start date</p>}
         {inv.sent_method === "marked" && (status === "sent" || status === "past_due") && (
           <p className="text-[11px] text-muted-foreground mt-0.5">Marked sent</p>
         )}

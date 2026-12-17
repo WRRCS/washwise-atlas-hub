@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { getBusinessProfile, updateBusinessProfile, type BusinessProfile } from "@/lib/business-profile.functions";
 import { PAYMENT_TERMS } from "@/lib/payment-terms";
 import { getSurchargeStatus } from "@/lib/invoices.functions";
+import { InvoicingStartDate } from "@/components/invoicing-start-date";
 import { getTenantGpsSettings, updateTenantGpsSettings, purgeExpiredGps } from "@/lib/time.functions";
 
 export const Route = createFileRoute("/_authenticated/settings/business")({
@@ -253,6 +254,8 @@ function BusinessSettingsPage() {
             </Button>
           </div>
         </section>
+
+        <InvoicingStartDate />
 
         <section className="bg-card rounded-xl ring-1 ring-black/5 p-5 space-y-3">
           <div className="flex items-center justify-between gap-3">

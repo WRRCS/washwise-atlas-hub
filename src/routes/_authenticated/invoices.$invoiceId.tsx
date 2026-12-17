@@ -192,6 +192,12 @@ function InvoiceDetailPage() {
         }
       />
       <div className="max-w-4xl mx-auto w-full px-6 md:px-8 py-6 space-y-6">
+        {(inv as any).is_historical && (
+          <p className="rounded-xl bg-muted/60 px-4 py-3 text-sm">
+            This invoice is for a cleaning before your official invoicing start date. It is kept for your records, left out of balances, totals and
+            reports, and can't be sent.
+          </p>
+        )}
         {(inv as any).subject && (
           <p className="text-lg font-medium">{(inv as any).subject}</p>
         )}

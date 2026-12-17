@@ -1832,6 +1832,7 @@ export type Database = {
           due_at: string | null
           due_date: string | null
           id: string
+          is_historical: boolean
           issue_date: string
           job_id: string | null
           number: string
@@ -1874,6 +1875,7 @@ export type Database = {
           due_at?: string | null
           due_date?: string | null
           id?: string
+          is_historical?: boolean
           issue_date?: string
           job_id?: string | null
           number: string
@@ -1915,6 +1917,7 @@ export type Database = {
           due_at?: string | null
           due_date?: string | null
           id?: string
+          is_historical?: boolean
           issue_date?: string
           job_id?: string | null
           number?: string
@@ -4222,6 +4225,9 @@ export type Database = {
           card_surcharge_enabled: boolean
           created_at: string
           gps_retention_days: number
+          historical_cleanup_at: string | null
+          historical_cleanup_by: string | null
+          historical_cleanup_count: number | null
           hourly_rate_cents: number
           id: string
           invoice_footer: string | null
@@ -4229,6 +4235,9 @@ export type Database = {
           invoice_prefix: string | null
           invoice_series: string | null
           invoice_terms_default: string | null
+          invoicing_activation_date: string | null
+          invoicing_activation_set_at: string | null
+          invoicing_activation_set_by: string | null
           late_fee_percent: number | null
           legal_name: string | null
           locale: string
@@ -4260,6 +4269,9 @@ export type Database = {
           card_surcharge_enabled?: boolean
           created_at?: string
           gps_retention_days?: number
+          historical_cleanup_at?: string | null
+          historical_cleanup_by?: string | null
+          historical_cleanup_count?: number | null
           hourly_rate_cents?: number
           id?: string
           invoice_footer?: string | null
@@ -4267,6 +4279,9 @@ export type Database = {
           invoice_prefix?: string | null
           invoice_series?: string | null
           invoice_terms_default?: string | null
+          invoicing_activation_date?: string | null
+          invoicing_activation_set_at?: string | null
+          invoicing_activation_set_by?: string | null
           late_fee_percent?: number | null
           legal_name?: string | null
           locale?: string
@@ -4297,6 +4312,9 @@ export type Database = {
           card_surcharge_enabled?: boolean
           created_at?: string
           gps_retention_days?: number
+          historical_cleanup_at?: string | null
+          historical_cleanup_by?: string | null
+          historical_cleanup_count?: number | null
           hourly_rate_cents?: number
           id?: string
           invoice_footer?: string | null
@@ -4304,6 +4322,9 @@ export type Database = {
           invoice_prefix?: string | null
           invoice_series?: string | null
           invoice_terms_default?: string | null
+          invoicing_activation_date?: string | null
+          invoicing_activation_set_at?: string | null
+          invoicing_activation_set_by?: string | null
           late_fee_percent?: number | null
           legal_name?: string | null
           locale?: string
@@ -4952,6 +4973,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _auto_invoice_for_job: { Args: { _job_id: string }; Returns: string }
       _client_name: { Args: { _client_id: string }; Returns: string }
       _enqueue_employee_appointment_reminder: {
         Args: {
@@ -4961,6 +4983,10 @@ export type Database = {
           _tenant: string
         }
         Returns: undefined
+      }
+      _invoice_service_date: {
+        Args: { _created: string; _id: string; _issue: string; _job: string }
+        Returns: string
       }
       _reports_can_cpni: { Args: Record<PropertyKey, never>; Returns: boolean }
       _reports_guard: { Args: Record<PropertyKey, never>; Returns: undefined }
@@ -5054,6 +5080,10 @@ export type Database = {
       }
       archive_draft_invoices: {
         Args: { _cutoff: string; _expected_count?: number }
+        Returns: Json
+      }
+      archive_historical_drafts: {
+        Args: { _expected_count: number }
         Returns: Json
       }
       can_view_client_specs: { Args: { _client_id: string }; Returns: boolean }
@@ -5218,6 +5248,10 @@ export type Database = {
         Args: { _paid_from: string; _paid_to: string }
         Returns: Json
       }
+      invoicing_activation_date: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_owner_or_manager: {
         Args: Record<PropertyKey, never>
@@ -5291,6 +5325,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      preview_invoicing_activation: { Args: { _date: string }; Returns: Json }
       preview_plan_change: { Args: { _target_tier: string }; Returns: Json }
       publish_schedule: {
         Args: {
@@ -5463,6 +5498,7 @@ export type Database = {
         Args: { _employee: string; _end: string; _job: string; _start: string }
         Returns: Json
       }
+      set_invoicing_activation_date: { Args: { _date: string }; Returns: Json }
       set_my_phone_sharing: {
         Args: { _phone?: string; _share: boolean }
         Returns: Json

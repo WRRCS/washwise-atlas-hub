@@ -155,3 +155,22 @@ export function defaultIssueDate(draft: { bundle_month?: string | null; issue_da
   if (draft.bundle_month && issue && issue <= today) return issue;
   return today;
 }
+
+// ============= Official invoicing start date =============
+
+/** paused: no start date chosen; scheduled: the date is still ahead; active: invoicing has started. */
+export type InvoicingState = "paused" | "scheduled" | "active";
+
+export function invoicingState(activationDate: string | null | undefined, today: string = pacificToday()): InvoicingState {
+  if (!activationDate) return "paused";
+  return activationDate.slice(0, 10) > today ? "scheduled" : "active";
+}
+
+/**
+ * Whether a cleaning may be invoiced by the new system: only once a start date is chosen,
+ * and only for cleanings on or after it. Earlier cleanings are historical and never invoiced again.
+ */
+export function isBillableServiceDate(serviceDate: string, activationDate: string | null | undefined): boolean {
+  if (!activationDate) return false;
+  return serviceDate.slice(0, 10) >= activationDate.slice(0, 10);
+}

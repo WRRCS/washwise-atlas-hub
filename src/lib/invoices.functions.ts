@@ -5,7 +5,7 @@ import { renderEmailForClientContext } from "@/lib/templates.functions";
 import { clientContact } from "@/lib/privacy";
 import { dueDateFrom } from "@/lib/payment-terms";
 import { computeInvoiceTotals, calcCardSurcharge, lineTotalForPrice, totalsFromLineTotals, CARD_SURCHARGE_BP } from "@/lib/invoice-totals";
-import { pacificToday, pacificMidnightIso, isMonthlyInProgress } from "@/lib/invoice-rules";
+import { pacificToday, pacificDate, pacificMidnightIso, isMonthlyInProgress, isBillableServiceDate } from "@/lib/invoice-rules";
 import { invoicePayUrl } from "@/lib/invoice-pay-link";
 import { buildInvoiceEmailHtml, buildInvoiceEmailText, invoiceTemplateVars, renderIntro, type InvoiceEmailInput } from "@/lib/invoice-email";
 
@@ -25,13 +25,22 @@ async function requireManager(context: { supabase: any }, what: string) {
 
 // ============= List / Filter =============
 
-export const INVOICE_VIEWS = ["all", "draft", "sent", "not_due", "past_due", "paid", "void", "archived"] as const;
+const HISTORICAL_BLOCK = "This invoice is from before your invoicing start date, so it can't be sent. It is kept for your records only.";
+
+/** The business's official invoicing start date (null while none is chosen). */
+async function activationDate(sb: any): Promise<string | null> {
+  const { data, error } = await sb.rpc("invoicing_activation_date");
+  if (error) throw new Error(error.message);
+  return (data as string | null) ?? null;
+}
+
+export const INVOICE_VIEWS = ["all", "draft", "sent", "not_due", "past_due", "paid", "void", "archived", "historical"] as const;
 export type InvoiceView = (typeof INVOICE_VIEWS)[number];
 const INVOICE_SORTS = ["client", "number", "issue_date", "due_date", "subject", "status", "total_cents", "balance_cents"] as const;
 export const INVOICE_PAGE_SIZE = 50;
 
 const LIST_COLUMNS =
-  "id, number, status, subject, total_cents, paid_cents, balance_cents, surcharge_cents, payment_terms_days, currency, issue_date, due_date, sent_at, sent_method, paid_at, archived_at, cleanings_count, bundle_month, job_id, client_id, client:clients(id, first_name, last_name, company_name, preferred_payment_method, pays_by_check), property:client_properties(label)";
+  "id, number, status, subject, total_cents, paid_cents, balance_cents, surcharge_cents, payment_terms_days, currency, issue_date, due_date, sent_at, sent_method, paid_at, archived_at, is_historical, cleanings_count, bundle_month, job_id, client_id, client:clients(id, first_name, last_name, company_name, preferred_payment_method, pays_by_check), property:client_properties(label)";
 
 export const listInvoices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -57,6 +66,8 @@ export const listInvoices = createServerFn({ method: "POST" })
 
     if (data.view === "archived") q = q.not("archived_at", "is", null);
     else q = q.is("archived_at", null);
+    // Invoices from before the official start date are reviewed on their own tab and left out of every other list.
+    if (data.view !== "archived") q = q.eq("is_historical", data.view === "historical");
     if (data.view === "draft") q = q.eq("status", "draft");
     if (data.view === "sent") q = q.in("status", ["sent", "overdue"]);
     if (data.view === "not_due") q = q.in("status", ["sent", "overdue"]).or(`due_date.is.null,due_date.gte.${today}`);
@@ -107,7 +118,7 @@ export type InvoiceListRow = {
   id: string; number: string; status: string; subject: string | null;
   total_cents: number; paid_cents: number; balance_cents: number; surcharge_cents: number; payment_terms_days: number | null; currency: string;
   issue_date: string | null; due_date: string | null; sent_at: string | null; sent_method: string | null;
-  paid_at: string | null; archived_at: string | null; cleanings_count: number | null; bundle_month: string | null;
+  paid_at: string | null; archived_at: string | null; is_historical: boolean; cleanings_count: number | null; bundle_month: string | null;
   job_id: string | null; client_id: string;
   client: { id: string; first_name: string | null; last_name: string | null; company_name: string | null; preferred_payment_method: string | null; pays_by_check: boolean | null } | null;
   property: { label: string | null } | null;
@@ -148,7 +159,7 @@ export const getInvoice = createServerFn({ method: "POST" })
     const [{ data: inv, error }, { data: items, error: ie }] = await Promise.all([
       context.supabase
         .from("invoices")
-        .select("id, number, status, subject, subtotal_cents, discount_cents, tax_rate_bp, tax_cents, surcharge_cents, total_cents, amount_cents, paid_cents, balance_cents, currency, issue_date, due_date, sent_at, sent_by, sent_method, paid_at, archived_at, card_surcharge, allow_card, allow_venmo, cleanings_count, payment_terms_days, bundle_month, job_id, client_id, property_id, client_message, terms_text, tenant_id, client:clients(id, first_name, last_name, service_address, preferred_payment_method, preferred_delivery, pays_by_check), property:client_properties(id, label, address)")
+        .select("id, number, status, subject, subtotal_cents, discount_cents, tax_rate_bp, tax_cents, surcharge_cents, total_cents, amount_cents, paid_cents, balance_cents, currency, issue_date, due_date, sent_at, sent_by, sent_method, paid_at, archived_at, is_historical, card_surcharge, allow_card, allow_venmo, cleanings_count, payment_terms_days, bundle_month, job_id, client_id, property_id, client_message, terms_text, tenant_id, client:clients(id, first_name, last_name, service_address, preferred_payment_method, preferred_delivery, pays_by_check), property:client_properties(id, label, address)")
         .eq("id", data.id)
         .maybeSingle(),
       context.supabase
@@ -383,8 +394,9 @@ export const sendInvoice = createServerFn({ method: "POST" })
     if (!to) throw new Error("Enter an email address to send this invoice to.");
     // Invoices go only to an address saved on the invoice's client (main or secondary email).
     {
-      const { data: invRow } = await (context.supabase as any).from("invoices").select("client_id, tenant_id, archived_at, status").eq("id", data.id).maybeSingle();
+      const { data: invRow } = await (context.supabase as any).from("invoices").select("client_id, tenant_id, archived_at, status, is_historical").eq("id", data.id).maybeSingle();
       if (!invRow?.client_id) throw new Error("Add a client to this invoice before sending it.");
+      if (invRow.is_historical) throw new Error(HISTORICAL_BLOCK);
       if (invRow.archived_at) throw new Error("This draft is archived. Restore it before sending.");
       if (invRow.status === "paid" || invRow.status === "void" || invRow.status === "cancelled")
         throw new Error("A paid or voided invoice can't be sent again.");
@@ -501,6 +513,8 @@ export const markInvoiceSent = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     if (data.payment_terms_days == null && !data.due_date) throw new Error("Choose payment terms or a due date.");
+    const { data: histRow } = await (context.supabase as any).from("invoices").select("is_historical").eq("id", data.id).maybeSingle();
+    if (histRow?.is_historical) throw new Error(HISTORICAL_BLOCK);
     const { data: out, error } = await (context.supabase as any).rpc("mark_invoice_sent", {
       _invoice: data.id,
       _issue_date: data.issue_date,
@@ -625,7 +639,7 @@ export const getReadyToInvoice = createServerFn({ method: "GET" })
     const sb = context.supabase as any;
     const { data: rows, error, count } = await sb.from("invoices")
       .select("id, number, total_cents, issue_date, bundle_month, cleanings_count, client:clients(first_name, last_name, preferred_payment_method, preferred_delivery, pays_by_check, bill_monthly), property:client_properties(label), lines:invoice_line_items(service_date)", { count: "exact" })
-      .eq("status", "draft").is("archived_at", null)
+      .eq("status", "draft").is("archived_at", null).eq("is_historical", false)
       .order("issue_date", { ascending: false }).order("created_at", { ascending: false }).order("id")
       .limit(300);
     if (error) throw new Error(error.message);
@@ -760,37 +774,41 @@ export const createMonthlyBundle = createServerFn({ method: "POST" })
     if (je) throw new Error(je.message);
     const pacificDate = (iso: string) =>
       new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
-    const jobs = (rawJobs ?? []).filter((j) => pacificDate(j.scheduled_start).startsWith(data.month));
-    if (jobs.length === 0) throw new Error("No completed jobs found in that month.");
+    // Cleanings from before the official invoicing start date are historical and never invoiced again.
+    const startDate = await activationDate(sb);
+    const inMonth = (rawJobs ?? []).filter((j) => pacificDate(j.scheduled_start).startsWith(data.month));
+    const jobs = startDate ? inMonth.filter((j) => isBillableServiceDate(pacificDate(j.scheduled_start), startDate)) : inMonth;
+    if (jobs.length === 0)
+      throw new Error(inMonth.length ? "Every completed cleaning that month is from before your invoicing start date." : "No completed jobs found in that month.");
     const jobIds = jobs.map((j) => j.id);
 
     // Existing draft bundle for this month (reuse it so attached photos are kept)
     const { data: bundle } = await sb
       .from("invoices").select("id, number")
-      .eq("client_id", data.client_id).eq("bundle_month", monthStart).eq("status", "draft").is("archived_at", null)
+      .eq("client_id", data.client_id).eq("bundle_month", monthStart).eq("status", "draft").is("archived_at", null).eq("is_historical", false)
       .order("created_at").limit(1).maybeSingle();
 
     // Jobs already on a sent/paid invoice stay where they are
     const [{ data: single }, { data: lines }] = await Promise.all([
-      sb.from("invoices").select("id, job_id, status").in("job_id", jobIds),
-      sb.from("invoice_line_items").select("job_id, invoice:invoices(id, status)").in("job_id", jobIds),
+      sb.from("invoices").select("id, job_id, status, is_historical").in("job_id", jobIds),
+      sb.from("invoice_line_items").select("job_id, invoice:invoices(id, status, is_historical)").in("job_id", jobIds),
     ]);
     const locked = new Set<string>();
     const singleDrafts: string[] = [];
     for (const i of single ?? []) {
-      if (i.status === "draft") singleDrafts.push(i.id);
+      if (i.status === "draft" && !i.is_historical) singleDrafts.push(i.id);
       else locked.add(i.job_id as string);
     }
     for (const l of (lines ?? []) as any[]) {
-      if (l.invoice && l.invoice.status !== "draft" && l.invoice.id !== bundle?.id) locked.add(l.job_id);
+      if (l.invoice && (l.invoice.status !== "draft" || l.invoice.is_historical) && l.invoice.id !== bundle?.id) locked.add(l.job_id);
     }
     const toBundle = jobs.filter((j) => !locked.has(j.id));
     if (toBundle.length === 0)
-      throw new Error("Every completed cleaning that month is already on a sent or paid invoice.");
+      throw new Error("Every completed cleaning that month is already on a sent, paid or historical invoice.");
 
     // Remove the separate draft invoices for these jobs; they move onto the bundle
     const draftToDelete = (single ?? [])
-      .filter((i) => i.status === "draft" && toBundle.some((j) => j.id === i.job_id))
+      .filter((i) => i.status === "draft" && !i.is_historical && toBundle.some((j) => j.id === i.job_id))
       .map((i) => i.id);
     if (draftToDelete.length) {
       await sb.from("invoice_line_items").delete().in("invoice_id", draftToDelete);
@@ -895,7 +913,9 @@ export const previewMonthlyBundle = createServerFn({ method: "POST" })
       .lt("scheduled_start", end)
       .order("scheduled_start");
     if (error) throw new Error(error.message);
-    return jobs ?? [];
+    const startDate = await activationDate(context.supabase);
+    if (!startDate) return jobs ?? [];
+    return (jobs ?? []).filter((j) => isBillableServiceDate(pacificDate(j.scheduled_start), startDate));
   });
 
 

@@ -75,12 +75,15 @@ export const getDashboardStats = createServerFn({ method: "GET" })
         .from("invoices")
         .select("total_cents")
         .eq("status", "paid")
+        .eq("is_historical", false)
         .gte("paid_at", month.start)
         .lt("paid_at", month.end),
       supabase
         .from("invoices")
         .select("total_cents")
-        .in("status", ["sent", "overdue"]),
+        .in("status", ["sent", "overdue"])
+        .is("archived_at", null)
+        .eq("is_historical", false),
     ]);
 
     const sum = (rows: any[] | null) =>
@@ -172,6 +175,8 @@ export const getMoneyOwed = createServerFn({ method: "GET" })
       .from("invoices")
       .select("id, client_id, total_cents, status, due_date, client:clients(first_name, last_name)")
       .in("status", ["sent", "overdue"])
+      .is("archived_at", null)
+      .eq("is_historical", false)
       .limit(1000);
     if (error) throw new Error(error.message);
 

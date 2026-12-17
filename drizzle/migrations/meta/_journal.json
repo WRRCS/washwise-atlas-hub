@@ -666,6 +666,13 @@
       "when": 1797403961144,
       "tag": "0094_invoicing_phase1_mark_sent_full_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797492130971,
+      "tag": "0095_invoicing_activation_date_and_historical_invoices",
+      "breakpoints": true
     }
   ]
 }

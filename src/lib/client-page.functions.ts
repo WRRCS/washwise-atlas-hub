@@ -86,7 +86,9 @@ export const getClientSummary = createServerFn({ method: "POST" })
       context.supabase
         .from("invoices")
         .select("id, status, total_cents, amount_cents")
-        .eq("client_id", data.client_id),
+        .eq("client_id", data.client_id)
+        .is("archived_at", null)
+        .eq("is_historical", false),
       context.supabase
         .from("client_service_requests")
         .select("id, requested_date, notes, status, created_at")

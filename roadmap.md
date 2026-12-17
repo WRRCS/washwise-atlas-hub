@@ -193,3 +193,9 @@
 - [x] Audit of current tip and tax behaviour delivered in chat; nothing changed.
 - [x] Build private admin payment tips with explicit employee release, recorded-work eligibility, owner/manager exclusion, Needs Review/Pending Payroll/Paid, whole-distribution corrections, weekly payroll report/export, duplicate protection and per-service tax settings. Existing 18 manual cash tips remain paid, visible and $419.86 total; historical invoice tax remains 0. Full 450-test suite, focused lint/build and rolled-back database privacy/split/correction checks pass.
 - [ ] Signed-in desktop/mobile click-through of Tip tracker release, distribution correction, weekly payroll paid/export and Service Types tax switch — blocked: requesting-user session has no matching account and temporary test-user creation returns auth HTTP 500. No real tips, payments, tax settings or messages were changed by tests.
+
+## Official invoicing start date and historical invoices (Dec 16)
+- [x] Start date setting in Business Settings (owner only) with a review of counts and totals; historical flag on earlier invoices; automatic invoices paused while no date is chosen; historical invoices left out of overview, dashboard, client balances, reports, client portal and assistant; "Before start date" review tab; backup download and one-time archive of historical drafts; earlier cleanings blocked from new invoices. Rolled-back database test and 472 unit tests pass.
+- [ ] Leslie to confirm the start date, then set it, download the backup and run the clean-up herself (or ask for it). Not done: no date set, nothing flagged or archived.
+- [ ] Signed-in click-through of the new Business Settings card and Invoices notices — not done this turn.
+- [ ] Practice mode still not built; it does not depend on the start date.
