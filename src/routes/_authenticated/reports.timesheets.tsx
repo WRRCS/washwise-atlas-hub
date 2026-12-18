@@ -152,8 +152,8 @@ function TimesheetsReport() {
                     <td className="text-right font-medium">{p.payroll_hours.toFixed(2)}</td>
                     <td className="text-right">{p.hourly_rate_cents != null ? `$${money(p.hourly_rate_cents)}` : <span className="text-muted-foreground">No rate set</span>}</td>
                     <td className="text-right">${money(p.gross_cents)}</td>
-                    <td className="text-right">${money(p.tips_cents)}</td>
-                    <td className="text-right font-medium">${money(p.gross_cents + p.tips_cents)}</td>
+                    <td className="text-right">{p.tips_cents == null ? "—" : `$${money(p.tips_cents)}`}</td>
+                    <td className="text-right font-medium">${money(p.gross_cents + (p.tips_cents ?? 0))}</td>
                   </tr>
                 ))}
               </tbody>

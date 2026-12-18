@@ -261,7 +261,8 @@ export type PayrollRow = {
   hourly_rate_cents: number | null;
   /** Expected QuickBooks gross = payroll hours × rate (overtime at 1.5×). */
   gross_cents: number;
-  tips_cents: number;
+  /** null = the viewer may not see tips. */
+  tips_cents: number | null;
   period_from: string;
   period_to: string;
   weeks: PayrollWeek[];
@@ -289,7 +290,9 @@ export const reportPayroll = createServerFn({ method: "POST" })
     }
 
     const toEnd = new Date(new Date(periodTo + "T00:00:00Z").getTime() + 86400000).toISOString();
-    const { data: tips } = await sb
+    // Tip amounts are financial information: without that access they are left out, never shown as $0.
+    const { data: canFinance } = await sb.rpc("has_financial_access");
+    const { data: tips } = !canFinance ? { data: [] as any[] } : await sb
       .from("tips")
       .select("employee_id, amount_cents")
       .gte("created_at", periodFrom + "T00:00:00Z")
@@ -327,7 +330,7 @@ export const reportPayroll = createServerFn({ method: "POST" })
           payroll_hours: Math.round((regular + overtime) * 100) / 100,
           hourly_rate_cents: rate,
           gross_cents: sum((w) => w.gross_cents),
-          tips_cents: tipMap.get(id) ?? 0,
+          tips_cents: canFinance ? tipMap.get(id) ?? 0 : null,
           period_from: periodFrom,
           period_to: periodTo,
           weeks: list,

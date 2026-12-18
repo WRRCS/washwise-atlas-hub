@@ -211,10 +211,19 @@ export const deleteClient = createServerFn({ method: "POST" })
     if (!isMgr) throw new Error("Only owners and managers can delete clients.");
     const { data: c } = await context.supabase.from("clients").select("id, tenant_id").eq("id", data.id).maybeSingle();
     if (!c) throw new Error("Client not found.");
-    const { count: invCount } = await context.supabase.from("invoices").select("id", { count: "exact", head: true }).eq("client_id", data.id);
-    if ((invCount ?? 0) > 0) throw new Error("This client has invoices, so it can't be deleted. Delete its invoices first or move it to Previous Clients.");
-    // Remove the client's jobs (and their visits/photos/etc. via cascades) before the client itself.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const tenantId = (c as { tenant_id: string }).tenant_id;
+    // Counted with the privileged client (the caller is already verified and the client is theirs): a manager
+    // without financial access cannot see invoices, and the check must still stop the delete. Only a yes/no leaves here.
+    const { count: invCount, error: invErr } = await supabaseAdmin.from("invoices").select("id", { count: "exact", head: true }).eq("client_id", data.id).eq("tenant_id", tenantId);
+    if (invErr) throw new Error(invErr.message);
+    if ((invCount ?? 0) > 0) {
+      const { data: canFinance } = await context.supabase.rpc("has_financial_access");
+      throw new Error(canFinance
+        ? "This client has invoices, so it can't be deleted. Delete its invoices first or move it to Previous Clients."
+        : "This client has billing history, so it can't be deleted. Move it to Previous Clients instead.");
+    }
+    // Remove the client's jobs (and their visits/photos/etc. via cascades) before the client itself.
     const { error: jobErr } = await supabaseAdmin.from("jobs").delete().eq("client_id", data.id).eq("tenant_id", (c as { tenant_id: string }).tenant_id);
     if (jobErr) throw new Error(jobErr.message);
     const { data: gone, error } = await context.supabase.from("clients").delete().eq("id", data.id).select("id");
