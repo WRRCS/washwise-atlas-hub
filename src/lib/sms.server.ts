@@ -1,15 +1,19 @@
 // Server-only: Twilio Messages REST API. Never imported by client components —
 // only from sms.functions.ts (createServerFn handlers).
 
+import { isPracticeRequest, savePracticePreview, refuseFictionalRecipient, PRACTICE_TEXT_NUMBER } from "@/lib/practice.server";
+
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/twilio";
 
 /** True when this app can send texts (Twilio connected through Lovable, or legacy account keys). */
 export function twilioConfigured() {
+  if (isPracticeRequest()) return true; // texts become previews in Practice Mode
   return !!(process.env.LOVABLE_API_KEY && process.env.TWILIO_API_KEY) || !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
 }
 
 /** The business texting number: the one saved in Settings, else the first number on the Twilio account. */
 export async function businessTextNumber(saved: string | null | undefined): Promise<string | null> {
+  if (isPracticeRequest()) return PRACTICE_TEXT_NUMBER; // never ask the texting service in Practice Mode
   if (saved?.trim()) return saved.trim();
   const lovableKey = process.env.LOVABLE_API_KEY, twilioKey = process.env.TWILIO_API_KEY;
   if (!lovableKey || !twilioKey) return null;
@@ -27,6 +31,12 @@ export async function sendViaTwilio(opts: {
   body: string;
   statusCallbackUrl?: string;
 }): Promise<string> {
+  // Practice Mode never texts anyone: the message is kept as a preview instead.
+  if (isPracticeRequest()) {
+    await savePracticePreview({ channel: "text", to: opts.to, body: opts.body });
+    return `PRACTICE-${crypto.randomUUID()}`;
+  }
+  refuseFictionalRecipient(opts.to);
   const params = new URLSearchParams({ To: opts.to, From: opts.from, Body: opts.body });
   if (opts.statusCallbackUrl) params.set("StatusCallback", opts.statusCallbackUrl);
 
@@ -68,7 +78,7 @@ export async function sendClientSms(context: any, clientId: string, body: string
   if (!profile?.tenant_id) throw new Error("No tenant");
   const tenantId = profile.tenant_id as string;
   const { data: cfg } = await context.supabase.from("voice_agent_config").select("twilio_phone_number").eq("tenant_id", tenantId).maybeSingle();
-  const from = normalizePhoneE164(cfg?.twilio_phone_number ?? null);
+  const from = normalizePhoneE164(isPracticeRequest() ? PRACTICE_TEXT_NUMBER : cfg?.twilio_phone_number ?? null);
   if (!from) throw new Error("No business text number set up yet (Settings → Voice AI).");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: client } = await supabaseAdmin.from("clients").select("phone").eq("id", clientId).eq("tenant_id", tenantId).maybeSingle();

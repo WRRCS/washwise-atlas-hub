@@ -31,6 +31,8 @@ type InvoiceSummary = {
   photo_count: number;
   allow_card: boolean;
   venmo_link: string | null;
+  /** A practice-business invoice: card payment is simulated and never reaches the payment company. */
+  practice: boolean;
 } | { error: string };
 
 // The public pay link carries the invoice's private code; without the matching code nothing is shown.
@@ -84,11 +86,12 @@ async function loadInvoiceSummary(id: string, opts: { allowDraft: boolean; payTo
     const prop = (inv as any).property as { label?: string; address?: string } | null;
     // Public business contact details, shown so clients know how to reach customer service.
     const { data: biz } = await (supabaseAdmin as any)
-      .from("tenants").select("business_phone, business_email").eq("id", (inv as any).tenant_id).maybeSingle();
+      .from("tenants").select("business_phone, business_email, is_practice").eq("id", (inv as any).tenant_id).maybeSingle();
     return {
       business_phone: (biz?.business_phone as string | null) ?? null,
       business_email: ((biz?.business_email as string | null) ?? null)?.toLowerCase() ?? null,
       photo_count,
+      practice: biz?.is_practice === true,
       allow_card: allowCard,
       venmo_link: venmoLink,
       id: inv.id,
@@ -205,6 +208,9 @@ export const createInvoiceCheckout = createServerFn({ method: "POST" })
       if (error) return { error: "Could not load this invoice." };
       if (!inv) return { error: "Invoice not found" };
       if (!payTokenMatches((inv as any).pay_token, data.k)) return { error: EXPIRED_LINK };
+      // A practice business never reaches the payment company, whoever opens the link.
+      const { data: owner } = await (supabaseAdmin as any).from("tenants").select("is_practice").eq("id", inv.tenant_id).maybeSingle();
+      if (!owner || owner.is_practice !== false) return { error: "Practice Mode: card payments are simulated, so no card can be charged." };
       if (inv.status === "paid") return { error: "This invoice is already paid" };
       if (inv.status === "cancelled" || inv.status === "void") return { error: "This invoice is no longer payable" };
       if (inv.status === "draft") return { error: "This invoice is not available for payment." };

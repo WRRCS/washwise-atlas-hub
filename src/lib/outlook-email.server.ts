@@ -1,5 +1,9 @@
+import { isPracticeRequest } from "@/lib/practice.server";
+import { isFictionalRecipient } from "@/lib/practice";
 /** Outlook acceptance is not a delivery receipt. Never retry an ambiguous POST. */
 export async function sendOutlookAlert(recipient: string, subject: string, text: string) {
+  // Practice Mode never emails anyone, and fictional practice addresses are never contacted.
+  if (isPracticeRequest() || isFictionalRecipient(recipient)) return { sent:true as const, status:'accepted' as const };
   const apiKey = process.env['LOVABLE_API_KEY'];
   const connectionKey = process.env['MICROSOFT_OUTLOOK_API_KEY'];
   if (!apiKey || !connectionKey) throw new Error('Outlook app connection is not available');

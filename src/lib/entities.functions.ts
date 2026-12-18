@@ -592,7 +592,8 @@ async function safeInvite(
 }
 
 async function sendViaLovable(payload: any, options: any) {
-  const { sendLovableEmail } = await import("@lovable.dev/email-js");
+  // Real mail outside Practice Mode; a saved preview inside it.
+  const { sendEmailOrPreview: sendLovableEmail } = await import("@/lib/practice.server");
   return sendLovableEmail(payload, options);
 }
 
@@ -611,6 +612,7 @@ export const inviteEmployee = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("invitations and sign-in links are switched off, so nobody is emailed.");
     const tenantId = await inviterTenant(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { ensureStaffAccount, deliverStaffInvite } = await import("@/lib/staff-invite.server");
@@ -630,6 +632,7 @@ export const sendMagicLinkInvite = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ employee_id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("invitations and sign-in links are switched off, so nobody is emailed.");
     const tenantId = await inviterTenant(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: emp } = await supabaseAdmin
@@ -926,6 +929,7 @@ export const impersonateEmployee = createServerFn({ method: "POST" })
     z.object({ user_id: z.string().uuid(), redirect_to: z.string().url() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("invitations and sign-in links are switched off, so nobody is emailed.");
     const { data: isOwner } = await context.supabase.rpc("is_owner");
     if (!isOwner) throw new Error("Only owners can impersonate");
 

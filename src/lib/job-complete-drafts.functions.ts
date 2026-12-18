@@ -120,7 +120,8 @@ export const sendJobCompleteDraft = createServerFn({ method: "POST" })
       const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const subject = (draft as any).subject || "A message from Wash Rinse Repeat Cleaning";
       const body = String((draft as any).body ?? "");
-      const { sendLovableEmail } = await import("@lovable.dev/email-js");
+      // Real mail outside Practice Mode; a saved preview inside it.
+  const { sendEmailOrPreview: sendLovableEmail } = await import("@/lib/practice.server");
       await sendLovableEmail(
         {
           to,

@@ -20,6 +20,8 @@ export const savePushSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => subInput.parse(input))
   .handler(async ({ data, context }) => {
+    // A practice identity never takes over this phone's real alerts.
+    (await import("@/lib/practice.server")).blockInPractice("phone alerts are switched off.");
     // Look up caller's tenant
     const { data: role } = await context.supabase
       .from("user_roles")
@@ -64,6 +66,7 @@ export const deletePushSubscription = createServerFn({ method: "POST" })
     z.object({ endpoint: z.string().url() }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    if ((await import("@/lib/practice.server")).isPracticeRequest()) return { ok: true };
     const { error } = await context.supabase
       .from("push_subscriptions" as any)
       .delete()
@@ -76,6 +79,7 @@ export const deletePushSubscription = createServerFn({ method: "POST" })
 export const sendTestPush = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("phone alerts are switched off.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: subs, error } = await supabaseAdmin
       .from("push_subscriptions" as any)

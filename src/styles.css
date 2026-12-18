@@ -42,6 +42,8 @@
   --color-clay-200: var(--clay-200);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-practice: var(--practice);
+  --color-practice-foreground: var(--practice-foreground);
   --color-sunny: var(--sunny);
   --color-sunny-foreground: var(--sunny-foreground);
   --color-inventory: var(--inventory);
@@ -109,6 +111,9 @@
 
   --success: oklch(0.7 0.15 150);
   --warning: oklch(0.75 0.15 75);
+  --practice: oklch(0.7 0.19 48);
+  --practice-foreground: oklch(0.18 0.03 50);
+  --practice-offset: 0px;
   --sunny: oklch(0.88 0.17 95);
   --sunny-foreground: oklch(0.25 0.03 80);
   --inventory: oklch(0.52 0.2 300);
@@ -227,3 +232,10 @@
 .schedule-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
 .schedule-scroll::-webkit-scrollbar-track { background: var(--clay-100); }
 .schedule-scroll::-webkit-scrollbar-thumb { background: var(--muted-foreground); border-radius: 999px; border: 2px solid var(--clay-100); }
+
+/* Practice Mode: the orange bar is fixed across the top, so every screen starts below it. */
+html.practice-mode { --practice-offset: 2.75rem; }
+html.practice-mode body { padding-top: var(--practice-offset); }
+@media print {
+  html.practice-mode body { padding-top: 0; }
+}

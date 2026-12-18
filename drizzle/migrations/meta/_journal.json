@@ -680,6 +680,13 @@
       "when": 1797544022070,
       "tag": "0096_practice_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797555382968,
+      "tag": "0097_practice_mode_identity_previews_card",
+      "breakpoints": true
     }
   ]
 }

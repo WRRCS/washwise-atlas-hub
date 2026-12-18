@@ -16,6 +16,11 @@ import { LanguageSetupDialog } from "@/components/language-setup-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { setSidebarCollapsed, useSidebarCollapsed } from "@/lib/sidebar-preference";
 import wrrcLogo from "@/assets/wrrc-logo.png.asset.json";
+import { FlaskConical } from "lucide-react";
+import { toast } from "sonner";
+import { enterPracticeMode } from "@/lib/practice.functions";
+import { switchToPractice, usePracticeMode } from "@/lib/practice-mode";
+import { useExitPractice } from "@/components/practice-banner";
 
 const OWNER_NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -109,7 +114,31 @@ function AppShellInner({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  // Practice Mode: one button for owners and managers, using their normal sign-in.
+  const inPractice = usePracticeMode();
+  const exitPracticeMode = useExitPractice();
+  const enterPracticeFn = useServerFn(enterPracticeMode);
+  const [switchingPractice, setSwitchingPractice] = useState(false);
+  const canPractice = !!profile && profile.role !== "employee" && !inPractice;
+  const startPractice = async () => {
+    if (switchingPractice) return;
+    setSwitchingPractice(true);
+    try {
+      const { tokenHash } = await enterPracticeFn();
+      await switchToPractice(tokenHash);
+      toast.success("You are in Practice Mode. Nothing here is sent, charged or saved to your real business.");
+      navigate({ to: "/dashboard", replace: true });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not open Practice Mode right now.");
+    } finally {
+      setSwitchingPractice(false);
+    }
+  };
+
   const signOut = async () => {
+    // A practice identity is never signed out on its own: leaving it returns to the real account,
+    // and this phone's real alerts stay registered.
+    if (inPractice) { await exitPracticeMode(); return; }
     const {getCurrentEndpoint,unsubscribeFromPush,setMessagingOwner}=await import('@/lib/push-client');
     const endpoint=await getCurrentEndpoint().catch(()=>null);
     await setMessagingOwner(null);
@@ -258,18 +287,34 @@ function AppShellInner({ children }: { children: ReactNode }) {
                 </TooltipTrigger>
                 <TooltipContent side="right">{profile?.full_name ?? profile?.email ?? "Account"}</TooltipContent>
               </Tooltip>
+              {canPractice && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={startPractice}
+                      disabled={switchingPractice}
+                      aria-label="Switch to Practice Mode"
+                      className="size-8 grid place-items-center rounded-lg bg-practice/15 text-foreground hover:bg-practice/30 transition-colors disabled:opacity-60"
+                    >
+                      <FlaskConical className="size-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Switch to Practice Mode</TooltipContent>
+                </Tooltip>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
                     onClick={signOut}
-                    aria-label={t("Sign out")}
+                    aria-label={inPractice ? "Exit Practice Mode" : t("Sign out")}
                     className="size-8 grid place-items-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-clay-200/50 transition-colors"
                   >
                     <LogOut className="size-4" />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent side="right">{t("Sign out")}</TooltipContent>
+                <TooltipContent side="right">{inPractice ? "Exit Practice Mode" : t("Sign out")}</TooltipContent>
               </Tooltip>
             </div>
           ) : (
@@ -287,11 +332,21 @@ function AppShellInner({ children }: { children: ReactNode }) {
                   <p className="text-xs text-muted-foreground truncate">{profile?.email}</p>
                 </div>
               </div>
+              {canPractice && (
+                <button
+                  type="button"
+                  onClick={startPractice}
+                  disabled={switchingPractice}
+                  className="mb-3 w-full flex items-center justify-center gap-2 rounded-md bg-practice/15 px-2 py-2 text-xs font-semibold text-foreground ring-1 ring-practice/40 hover:bg-practice/30 transition-colors disabled:opacity-60"
+                >
+                  <FlaskConical className="size-3.5" /> {switchingPractice ? "Opening Practice Mode…" : "Switch to Practice Mode"}
+                </button>
+              )}
               <button
                 onClick={signOut}
                 className="w-full flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
-                <LogOut className="size-3" /> {t("Sign out")}
+                <LogOut className="size-3" /> {inPractice ? "Exit Practice Mode" : t("Sign out")}
               </button>
             </div>
           </div>
@@ -300,12 +355,25 @@ function AppShellInner({ children }: { children: ReactNode }) {
         </TooltipProvider>
 
         {/* mobile top bar */}
-        <div className="md:hidden fixed top-0 inset-x-0 z-20 bg-clay-100 border-b border-border/60 px-4 py-3 flex items-center justify-between">
+        <div className="md:hidden fixed top-(--practice-offset) inset-x-0 z-20 bg-clay-100 border-b border-border/60 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img src={wrrcLogo.url} alt="Wash Rinse Repeat Cleaning Services" className="h-8 w-auto object-contain" />
           </div>
 
-          <button onClick={signOut} className="text-xs text-muted-foreground"><LogOut className="size-4" /></button>
+          <div className="flex items-center gap-3">
+            {canPractice && (
+              <button
+                type="button"
+                onClick={startPractice}
+                disabled={switchingPractice}
+                aria-label="Switch to Practice Mode"
+                className="inline-flex items-center gap-1 rounded-md bg-practice/15 px-2 py-1 text-xs font-semibold text-foreground ring-1 ring-practice/40 disabled:opacity-60"
+              >
+                <FlaskConical className="size-3.5" /> {switchingPractice ? "Opening…" : "Practice"}
+              </button>
+            )}
+            <button onClick={signOut} aria-label={inPractice ? "Exit Practice Mode" : t("Sign out")} className="text-xs text-muted-foreground"><LogOut className="size-4" /></button>
+          </div>
         </div>
         {/* mobile bottom nav */}
         <div className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-clay-100 border-t border-border/60 flex overflow-x-auto pb-[env(safe-area-inset-bottom)]">

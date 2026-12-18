@@ -66,7 +66,8 @@ export async function sendTemplateEmail(
       : template.subject
 
   try {
-    await sendLovableEmail(
+    const { sendEmailOrPreview } = await import("@/lib/practice.server")
+    await sendEmailOrPreview(
       {
         to: recipient,
         from: { name: SITE_NAME, address: `info@${FROM_DOMAIN}` },

@@ -88,6 +88,8 @@ async function encrypt(target: PushTarget, plaintext: Bytes): Promise<Bytes> {
  * "gone" when the subscription expired (404/410); throws otherwise.
  */
 export async function sendWebPush(target: PushTarget, payload: PushPayload): Promise<"sent" | "gone"> {
+  // Practice Mode never alerts a phone.
+  if ((await import("@/lib/practice.server")).isPracticeRequest()) return "sent";
   const body = await encrypt(target, enc.encode(JSON.stringify(payload)));
   const res = await fetch(target.endpoint, {
     method: "POST",

@@ -343,6 +343,7 @@ export const sendTestLeadWebhook = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ origin: z.string().url() }).parse(input))
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const tenantId = await getTenant(context);
     const { data: integ } = await context.supabase
       .from("integrations")

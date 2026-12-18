@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { usePracticeMode } from "@/lib/practice-mode";
+import { simulateCardPayment } from "@/lib/practice.functions";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -272,6 +274,9 @@ export function InvoiceActionsMenu({ invoice, label, onDeleted, onEdit, onSendEm
   const unsendFn = useServerFn(unsendInvoice);
   const restoreFn = useServerFn(restoreArchivedInvoices);
   const similarFn = useServerFn(createSimilarInvoice);
+  // Practice Mode only: a card payment with no card and no payment company.
+  const inPractice = usePracticeMode();
+  const simulateFn = useServerFn(simulateCardPayment);
   const [sentOpen, setSentOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
 
@@ -326,6 +331,11 @@ export function InvoiceActionsMenu({ invoice, label, onDeleted, onEdit, onSendEm
                   {canPay && (
                     <DropdownMenuItem onSelect={() => setPayOpen(true)}>
                       <HandCoins className="size-4 mr-2" /> Paid — record payment
+                    </DropdownMenuItem>
+                  )}
+                  {inPractice && isOpen && invoice.balance_cents > 0 && (
+                    <DropdownMenuItem onSelect={() => run(() => simulateFn({ data: { invoice_id: invoice.id } }), `${invoice.number}: simulated card payment recorded. No card was charged.`)}>
+                      <HandCoins className="size-4 mr-2" /> Simulate card payment
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />

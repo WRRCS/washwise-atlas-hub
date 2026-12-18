@@ -17,6 +17,9 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { AppSplash } from "@/components/app-splash";
 import { LanguageProvider } from "@/lib/i18n";
 import { installSelectableClicks } from "@/lib/text-selection";
+import { PracticeBanner } from "@/components/practice-banner";
+import { isPracticeUser } from "@/lib/practice";
+import { setPracticeActive } from "@/lib/practice-mode";
 
 type IOSSplash = { device: string; w: number; h: number; ratio: number; dw: number; dh: number };
 const IOS_SPLASH: IOSSplash[] = [
@@ -175,14 +178,20 @@ function RootComponent() {
 
   useEffect(() => {
     let previousUser: string | null | undefined;
+    let previousPractice = false;
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const userId = session?.user.id ?? null;
-      if (event === "INITIAL_SESSION") { previousUser = userId; setIdentity(userId); return; }
+      const nowPractice = isPracticeUser(session?.user);
+      setPracticeActive(nowPractice);
+      if (event === "INITIAL_SESSION") { previousUser = userId; previousPractice = nowPractice; setIdentity(userId); return; }
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       // A first sign-in (null -> user) is not an account change: kept photos must survive a reload.
       const switchedAccount = previousUser !== null && previousUser !== undefined && previousUser !== userId;
+      // Switching into or out of Practice Mode is the same administrator on the same phone:
+      // their real phone alerts must keep arriving, so this device's alert registration is left alone.
+      const practiceHop = switchedAccount && (nowPractice || previousPractice);
       if (event === "SIGNED_OUT" || switchedAccount) {
-        void import('@/lib/push-client').then(async m=>{
+        if (!practiceHop) void import('@/lib/push-client').then(async m=>{
           await m.setMessagingOwner(null);
           const {clearLocalPushIdentity}=await import('@/lib/push-worker-registration');
           await clearLocalPushIdentity();
@@ -196,6 +205,7 @@ function RootComponent() {
         void import("@/lib/photo-upload-queue").then(m => m.disposeAllPhotoQueues()).catch(() => {});
       }
       previousUser = userId;
+      previousPractice = nowPractice;
       setIdentity(userId);
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
@@ -211,6 +221,7 @@ function RootComponent() {
       <LanguageProvider>
         <Outlet key={identity ?? 'signed-out'} />
       </LanguageProvider>
+      <PracticeBanner />
       <Toaster />
       <OfflineBanner />
       <AppSplash />

@@ -90,6 +90,7 @@ export const getTurnoPhotoReview = createServerFn({method:'POST'}).middleware([r
 export const confirmTurnoPhotos = createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.object({job_id:z.string().uuid(),confirmed:z.boolean()}).parse(input))
   .handler(async({data,context})=>{
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const [{data:owner},{data:admin}]=await Promise.all([context.supabase.rpc('is_owner'),context.supabase.rpc('is_super_admin')]);
     if(!owner&&!admin)throw new Error('Only owners and platform administrators can confirm Turno uploads');
     const {data:job}=await context.supabase.from('jobs').select('id,status,property:client_properties!jobs_property_id_fkey(requires_turno_photo_upload)').eq('id',data.job_id).maybeSingle();

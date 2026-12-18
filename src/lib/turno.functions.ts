@@ -61,6 +61,7 @@ export const getTurnoStatus = createServerFn({ method: "GET" })
 export const connectTurno = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<TurnoStatus> => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const tenantId = await myTenantId(context);
     const row = await ensureRow(context.supabase, tenantId);
     const current: TurnoSettings = (row.settings ?? {}) as TurnoSettings;
@@ -88,6 +89,7 @@ export const connectTurno = createServerFn({ method: "POST" })
 export const rotateTurnoSecret = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ webhook_secret: string }> => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const tenantId = await myTenantId(context);
     const row = await ensureRow(context.supabase, tenantId);
     const current: TurnoSettings = (row.settings ?? {}) as TurnoSettings;
@@ -110,6 +112,7 @@ export const updateTurnoTiming = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const tenantId = await myTenantId(context);
     const row = await ensureRow(context.supabase, tenantId);
     const current: TurnoSettings = (row.settings ?? {}) as TurnoSettings;
@@ -124,6 +127,7 @@ export const updateTurnoTiming = createServerFn({ method: "POST" })
 export const disconnectTurno = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const tenantId = await myTenantId(context);
     const { error } = await context.supabase
       .from("integrations")

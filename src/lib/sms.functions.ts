@@ -49,7 +49,9 @@ async function getTenantAndNumber(
     .select("twilio_phone_number")
     .eq("tenant_id", profile.tenant_id)
     .maybeSingle();
-  return { tenantId: profile.tenant_id as string, twilioNumber: cfg?.twilio_phone_number ?? null };
+  // Practice Mode uses a fictional business number; its texts are kept as previews, never sent.
+  const { isPracticeRequest, PRACTICE_TEXT_NUMBER } = await import("@/lib/practice.server");
+  return { tenantId: profile.tenant_id as string, twilioNumber: isPracticeRequest() ? PRACTICE_TEXT_NUMBER : cfg?.twilio_phone_number ?? null };
 }
 
 function origin(): string | null {

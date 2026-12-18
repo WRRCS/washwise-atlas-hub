@@ -3106,6 +3106,51 @@ export type Database = {
           },
         ]
       }
+      practice_outbox: {
+        Row: {
+          body: string
+          channel: string
+          created_at: string
+          created_by: string | null
+          id: string
+          label: string | null
+          recipient: string
+          subject: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          channel: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          label?: string | null
+          recipient: string
+          subject?: string | null
+          tenant_id: string
+        }
+        Update: {
+          body?: string
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          label?: string | null
+          recipient?: string
+          subject?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practice_outbox_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           address: string | null
@@ -5350,6 +5395,10 @@ export type Database = {
       is_practice_tenant: { Args: { _tenant: string }; Returns: boolean }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       job_visible_to_staff: { Args: { _job: string }; Returns: boolean }
+      link_practice_identity: {
+        Args: { _practice: string; _real: string }
+        Returns: string
+      }
       log_platform_action: {
         Args: {
           _action: string
@@ -5418,6 +5467,10 @@ export type Database = {
       }
       practice_mode_status: { Args: Record<PropertyKey, never>; Returns: Json }
       practice_seed: { Args: { _t: string }; Returns: undefined }
+      practice_simulate_card_payment: {
+        Args: { _invoice: string }
+        Returns: Json
+      }
       preview_invoicing_activation: { Args: { _date: string }; Returns: Json }
       preview_plan_change: { Args: { _target_tier: string }; Returns: Json }
       publish_schedule: {

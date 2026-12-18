@@ -1,3 +1,4 @@
+import { practiceModeActive } from "@/lib/practice-mode";
 // Browser-only helpers for subscribing to Web Push.
 // Import from components; do NOT call from SSR/loader code.
 import { ensureMessagingRegistration,messagingRegistration,PUSH_SCOPE } from '@/lib/push-worker-registration';
@@ -68,6 +69,7 @@ export type SubscriptionPayload = {
 };
 
 export async function subscribeToPush(vapidPublicKey: string): Promise<SubscriptionPayload> {
+  if (practiceModeActive()) throw new Error("Phone alerts are switched off in Practice Mode."); // Practice Mode leaves real alerts untouched
   if (!pushSupported()) throw new Error("Push notifications are not supported in this browser.");
   if(window.top!==window.self)throw new Error("Open WRRCS in its own tab to enable notifications.");
   const permission = await Notification.requestPermission();
@@ -91,6 +93,7 @@ export async function subscribeToPush(vapidPublicKey: string): Promise<Subscript
 }
 
 export async function unsubscribeFromPush(): Promise<string | null> {
+  if (practiceModeActive()) return null; // Practice Mode leaves real alerts untouched
   if (!pushSupported()) return null;
   const reg = await messagingRegistration();
   if (!reg) return null;
@@ -116,6 +119,7 @@ export function getPushDeviceId() {
 }
 
 export async function setMessagingOwner(userId:string|null) {
+  if (practiceModeActive()) return; // Practice Mode leaves real alerts untouched
   if(!('serviceWorker' in navigator))return;
   const reg=await messagingRegistration();
   if(reg?.active)await new Promise<void>(resolve=>{

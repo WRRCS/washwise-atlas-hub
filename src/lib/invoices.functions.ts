@@ -408,7 +408,8 @@ export const sendInvoice = createServerFn({ method: "POST" })
         throw new Error("Invoices can only be sent to an email saved on the client (main, second or billing). Update the client first to use a different address.");
     }
 
-    const { sendLovableEmail } = await import("@lovable.dev/email-js");
+    // Real mail outside Practice Mode; a saved preview inside it.
+  const { sendEmailOrPreview: sendLovableEmail } = await import("@/lib/practice.server");
     const result: any = await sendLovableEmail(
       {
         to,

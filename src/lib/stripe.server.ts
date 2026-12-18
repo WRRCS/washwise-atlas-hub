@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { isPracticeRequest } from "@/lib/practice.server";
 
 const getEnv = (key: string): string => {
   const value = process.env[key];
@@ -17,6 +18,8 @@ export function getConnectionApiKey(env: StripeEnv): string {
 }
 
 export function createStripeClient(env: StripeEnv): Stripe {
+  // Practice Mode never contacts the payment company; card payments there are simulated.
+  if (isPracticeRequest()) throw new Error("Practice Mode: card payments are simulated, so no payment company is contacted.");
   const connectionApiKey = getConnectionApiKey(env);
   const lovableApiKey = getEnv("LOVABLE_API_KEY");
 

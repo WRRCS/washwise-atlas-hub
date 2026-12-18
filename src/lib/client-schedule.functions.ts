@@ -94,7 +94,8 @@ export const sendClientSchedules = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { tenantId, savedTextNumber, schedules, last, byId } = await loadWeek(context, data.from, data.to);
     const wantEmail = channelIncludes(data.channel, "email"), wantText = channelIncludes(data.channel, "text");
-    const { sendLovableEmail } = await import("@lovable.dev/email-js");
+    // Real mail outside Practice Mode; a saved preview inside it.
+  const { sendEmailOrPreview: sendLovableEmail } = await import("@/lib/practice.server");
     const { normalizePhoneE164 } = await import("@/lib/phone");
     const { sendViaTwilio, businessTextNumber, twilioConfigured } = await import("@/lib/sms.server");
     let fromNumber: string | null = null;

@@ -8,6 +8,9 @@ import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { getPublicInvoice, previewPublicInvoice, createInvoiceCheckout } from "@/lib/invoice-checkout.functions";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { formatDate, formatPhone } from "@/lib/invoice-email";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { simulateCardPayment } from "@/lib/practice.functions";
 
 export const Route = createFileRoute("/pay/$invoiceId")({
   validateSearch: (search: Record<string, unknown>): { preview?: boolean; k?: string; print?: boolean } => ({
@@ -39,6 +42,22 @@ function PayInvoicePage() {
   const previewFn = useServerFn(previewPublicInvoice);
   const createFn = useServerFn(createInvoiceCheckout);
   const [confirmed, setConfirmed] = useState(false);
+  // Practice Mode: "pay by card" never opens the real card form.
+  const queryClient = useQueryClient();
+  const simulateFn = useServerFn(simulateCardPayment);
+  const [simulating, setSimulating] = useState(false);
+  const simulateCard = async () => {
+    setSimulating(true);
+    try {
+      await simulateFn({ data: { invoice_id: invoiceId } });
+      toast.success("Simulated card payment recorded. No card was charged.");
+      await queryClient.invalidateQueries();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not simulate the payment.");
+    } finally {
+      setSimulating(false);
+    }
+  };
 
   const { data: inv, isLoading } = useQuery({
     queryKey: ["public-invoice", invoiceId, !!preview, k ?? ""],
@@ -184,8 +203,28 @@ function PayInvoicePage() {
                 Please pay this invoice by check, payable to Wash Rinse Repeat Cleaning.
               </div>
             ) : null
+          ) : inv.practice ? (
+            <div className="print:hidden bg-practice/10 rounded-xl ring-1 ring-practice/40 p-6 text-center space-y-4">
+              <p className="text-sm font-bold tracking-wide">PRACTICE MODE — SIMULATED CARD PAYMENT</p>
+              <p className="text-sm text-muted-foreground">
+                This stands in for the card form your client would see. No card is entered, no payment company is
+                contacted and no money moves. The invoice is marked paid for{" "}
+                <span className="font-medium text-foreground">{money(inv.total_cents, inv.currency)}</span>.
+              </p>
+              <button
+                type="button"
+                onClick={simulateCard}
+                disabled={simulating || inv.status === "draft"}
+                className="w-full rounded-lg bg-practice text-practice-foreground px-4 py-3 text-sm font-semibold hover:opacity-90 disabled:opacity-60"
+              >
+                {simulating ? "Recording…" : "Simulate successful card payment"}
+              </button>
+              {inv.status === "draft" && (
+                <p className="text-xs text-muted-foreground">Send this invoice or mark it as sent first, as you would for a real client.</p>
+              )}
+            </div>
           ) : !confirmed ? (
-            <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 text-center space-y-4">
+            <div className="print:hidden bg-card rounded-xl ring-1 ring-black/5 p-6 text-center space-y-4">
               <p className="text-sm font-medium">Please verify before paying</p>
               <p className="text-sm text-muted-foreground">
                 Your card will be charged{" "}

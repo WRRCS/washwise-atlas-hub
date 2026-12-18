@@ -43,6 +43,7 @@ export const setIntegrationConnected = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const { data: prof } = await context.supabase
       .from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();
     if (!prof) throw new Error("No profile");
@@ -70,6 +71,7 @@ export const setIntegrationConnected = createServerFn({ method: "POST" })
 export const rotateGodaddyWebhookToken = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside connections are switched off.");
     const { data: prof } = await context.supabase
       .from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();
     if (!prof) throw new Error("No profile");
