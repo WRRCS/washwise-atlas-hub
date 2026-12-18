@@ -261,43 +261,43 @@ function InvoiceDetailPage() {
               <p className="text-sm text-muted-foreground">Balance <span className="font-medium text-foreground tabular-nums">{money((inv as any).balance_cents)}</span></p>
             )}
             {inv.cleanings_count ? (
-              <p className="text-xs text-muted-foreground">{inv.cleanings_count} cleanings bundled</p>
+              <p className="text-xs text-muted-foreground">{inv.cleanings_count} cleaning{inv.cleanings_count === 1 ? "" : "s"} bundled</p>
             ) : null}
           </div>
         </div>
 
         {/* Line items */}
-        <div className="bg-card rounded-xl ring-1 ring-black/5 overflow-hidden">
+        <div className="bg-card rounded-xl ring-1 ring-black/5 overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs uppercase tracking-wider text-muted-foreground bg-clay-100/50">
               <tr>
-                <th className="text-left px-4 py-3 font-medium">Description</th>
-                <th className="text-right px-4 py-3 font-medium">Qty / Hours</th>
-                <th className="text-right px-4 py-3 font-medium">Unit</th>
-                <th className="text-right px-4 py-3 font-medium">Total</th>
+                <th className="text-left px-2 sm:px-4 py-3 font-medium">Description</th>
+                <th className="text-right px-2 sm:px-4 py-3 font-medium">Qty / Hours</th>
+                <th className="text-right px-2 sm:px-4 py-3 font-medium">Unit</th>
+                <th className="text-right px-2 sm:px-4 py-3 font-medium">Total</th>
               </tr>
             </thead>
             <tbody>
               {inv.line_items.map((li) => (
                 <tr key={li.id} className="border-t border-border/40">
-                  <td className="px-4 py-3">
+                  <td className="px-2 sm:px-4 py-3">
                     <p>{li.description}</p>
                     {(li as any).details && <p className="text-xs text-muted-foreground">{(li as any).details}</p>}
                     {li.service_date && <p className="text-xs text-muted-foreground">Service date: {li.service_date}</p>}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">
+                  <td className="px-2 sm:px-4 py-3 text-right tabular-nums">
                     {(li as any).hours != null ? (
                       <HoursCell line={li as any} editable={inv.status === "draft"} invoiceId={inv.id} />
                     ) : li.quantity}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                  <td className="px-2 sm:px-4 py-3 text-right tabular-nums text-muted-foreground">
                     {inv.status === "draft" ? (
                       <UnitPriceCell line={li as any} />
                     ) : (
                       <>{money(li.unit_price_cents)}{(li as any).hours != null ? "/hr" : ""}</>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium">{money(li.line_total_cents)}</td>
+                  <td className="px-2 sm:px-4 py-3 text-right tabular-nums font-medium">{money(li.line_total_cents)}</td>
                 </tr>
               ))}
             </tbody>
@@ -325,8 +325,8 @@ function InvoiceDetailPage() {
                 </tr>
               )}
               <tr className="border-t border-border/40 font-medium">
-                <td colSpan={3} className="px-4 py-3 text-right">Total</td>
-                <td className="px-4 py-3 text-right tabular-nums">{money(inv.total_cents)}</td>
+                <td colSpan={3} className="px-2 sm:px-4 py-3 text-right">Total</td>
+                <td className="px-2 sm:px-4 py-3 text-right tabular-nums">{money(inv.total_cents)}</td>
               </tr>
             </tfoot>
           </table>
@@ -353,7 +353,7 @@ function InvoiceDetailPage() {
               Credit card surcharge <span className="text-muted-foreground">{(inv as any).surcharge_available ? "(3% when paying by credit card)" : "(3% — switched off until verified)"}</span>
             </Label>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {([["allow_card", "Show card payment"], ["allow_venmo", "Show Venmo"]] as const).map(([key, label]) => (
               <div key={key} className="flex items-center gap-2">
                 <Switch
@@ -374,7 +374,7 @@ function InvoiceDetailPage() {
               </div>
             ))}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {canEdit && (
               <Button
                 onClick={() => openReview(inv.client?.email ?? "")}
@@ -702,7 +702,7 @@ function HoursCell({ line, editable, invoiceId }: { line: { id: string; hours: n
       <div className="flex items-center gap-1">
         <input
           type="number" step="0.25" min="0" inputMode="decimal" aria-label="Hours"
-          className="w-20 rounded-md border border-input bg-background px-2 py-1 text-right"
+          className="w-16 sm:w-20 rounded-md border border-input bg-background px-2 py-1 text-right"
           value={val} disabled={busy}
           onChange={(e) => setVal(e.target.value)}
           onBlur={() => { const n = Number(val); if (!Number.isNaN(n) && n !== Number(line.hours)) run(n); }}
@@ -746,7 +746,7 @@ function UnitPriceCell({ line }: { line: { id: string; unit_price_cents: number;
       <input
         type="number" step="0.01" min="0" inputMode="decimal"
         aria-label={line.hours != null ? "Hourly rate" : "Unit price"}
-        className="w-24 rounded-md border border-input bg-background px-2 py-1 text-right text-foreground"
+        className="w-20 sm:w-24 rounded-md border border-input bg-background px-2 py-1 text-right text-foreground"
         value={val} disabled={busy}
         onChange={(e) => setVal(e.target.value)}
         onBlur={commit}

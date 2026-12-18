@@ -1,4 +1,5 @@
 import { isAppUrl } from "@/lib/app-origin";
+import { paymentMethodLabel } from "@/lib/invoice-rules";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -27,6 +28,11 @@ type InvoiceSummary = {
   line_items: { description: string; details: string | null; quantity: number; hours: number | null; unit_price_cents: number; line_total_cents: number; service_date: string | null }[];
   business_phone: string | null;
   business_email: string | null;
+  business_name: string | null;
+  business_address: string | null;
+  /** Money already received on this invoice, and when the latest payment arrived. */
+  paid_cents: number;
+  last_payment: { date: string | null; method: string | null } | null;
   /** How many service photos are attached; the photos load only on the gallery page. */
   photo_count: number;
   allow_card: boolean;
@@ -86,8 +92,17 @@ async function loadInvoiceSummary(id: string, opts: { allowDraft: boolean; payTo
     const prop = (inv as any).property as { label?: string; address?: string } | null;
     // Public business contact details, shown so clients know how to reach customer service.
     const { data: biz } = await (supabaseAdmin as any)
-      .from("tenants").select("business_phone, business_email, is_practice").eq("id", (inv as any).tenant_id).maybeSingle();
+      .from("tenants").select("business_phone, business_email, is_practice, name, legal_name, address").eq("id", (inv as any).tenant_id).maybeSingle();
+    const { data: paidRows } = await (supabaseAdmin as any)
+      .from("payments").select("amount_cents, received_date, processed_at, method, provider")
+      .eq("invoice_id", inv.id).eq("status", "succeeded").order("processed_at", { ascending: false });
+    const paid = ((paidRows ?? []) as any[]);
+    const latest = paid[0] ?? null;
     return {
+      business_name: ((biz?.legal_name ?? biz?.name) as string | null) ?? null,
+      business_address: (biz?.address as string | null) ?? null,
+      paid_cents: paid.reduce((sum, r) => sum + Number(r.amount_cents ?? 0), 0),
+      last_payment: latest ? { date: latest.received_date ?? (latest.processed_at ? String(latest.processed_at).slice(0, 10) : null), method: paymentMethodLabel(latest.method, latest.provider) } : null,
       business_phone: (biz?.business_phone as string | null) ?? null,
       business_email: ((biz?.business_email as string | null) ?? null)?.toLowerCase() ?? null,
       photo_count,

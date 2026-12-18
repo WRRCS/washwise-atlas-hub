@@ -97,3 +97,23 @@ describe("card surcharge and copied totals", () => {
     expect(totalsFromLineTotals([9000, 9000], 1000, 0, true).total_cents).toBe(17540);
   });
 });
+
+import { cleaningsLabel, countsAsOutstanding } from "@/lib/invoice-rules";
+
+describe("client outstanding balance", () => {
+  it("counts only invoices that were sent and are still unpaid", () => {
+    expect(countsAsOutstanding("sent")).toBe(true);
+    expect(countsAsOutstanding("overdue")).toBe(true);
+  });
+  it("never counts unsent drafts, paid or voided invoices", () => {
+    for (const s of ["draft", "paid", "void", "cancelled", null, undefined]) expect(countsAsOutstanding(s)).toBe(false);
+  });
+});
+
+describe("cleanings wording", () => {
+  it("says 1 cleaning and 2 cleanings", () => {
+    expect(cleaningsLabel(1)).toBe("1 cleaning");
+    expect(cleaningsLabel(2)).toBe("2 cleanings");
+    expect(cleaningsLabel(0)).toBe("0 cleanings");
+  });
+});

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { countsAsOutstanding } from "@/lib/invoice-rules";
 import { jobLocation } from "@/lib/job-location";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -85,7 +86,7 @@ export const getClientSummary = createServerFn({ method: "POST" })
         .limit(1),
       context.supabase
         .from("invoices")
-        .select("id, status, total_cents, amount_cents")
+        .select("id, status, total_cents, amount_cents, balance_cents")
         .eq("client_id", data.client_id)
         .is("archived_at", null)
         .eq("is_historical", false),
@@ -107,11 +108,9 @@ export const getClientSummary = createServerFn({ method: "POST" })
           }
         : null;
 
-    const openInvoices = ((invs.data ?? []) as any[]).filter(
-      (i) => !["paid", "void", "cancelled"].includes(String(i.status)),
-    );
+    const openInvoices = ((invs.data ?? []) as any[]).filter((i) => countsAsOutstanding(String(i.status)));
     const outstanding = openInvoices.reduce(
-      (sum, i) => sum + Number(i.total_cents ?? i.amount_cents ?? 0),
+      (sum, i) => sum + Number(i.balance_cents ?? i.total_cents ?? i.amount_cents ?? 0),
       0,
     );
 

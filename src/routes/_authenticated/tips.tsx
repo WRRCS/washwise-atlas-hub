@@ -414,7 +414,7 @@ function TipsPage() {
         ) : null}
 
         <div className="overflow-x-auto rounded-xl border border-border/60">
-          <table className={cn("w-full text-sm", isMgr && "min-w-[1240px]")}>
+          <table className={cn("w-full text-sm", isMgr && "min-w-[960px] text-[13px] [&_th]:px-2 [&_td]:px-2 [&_th]:whitespace-nowrap")}>
             <thead className="border-b border-border/60 text-left text-muted-foreground">
               <tr>
                 <th className="p-3">{tr("Received")}</th>

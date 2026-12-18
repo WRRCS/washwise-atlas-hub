@@ -8,6 +8,7 @@ import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { getPublicInvoice, previewPublicInvoice, createInvoiceCheckout } from "@/lib/invoice-checkout.functions";
 import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { formatDate, formatPhone } from "@/lib/invoice-email";
+import wrrcLogo from "@/assets/wrrc-logo.png.asset.json";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { simulateCardPayment } from "@/lib/practice.functions";
@@ -103,8 +104,18 @@ function PayInvoicePage() {
       )}
       <div className={`min-h-screen bg-clay-50 print:bg-white print:[&_[data-pay]]:hidden ${preview ? "[&_a[data-pay]]:pointer-events-none [&_button[data-pay]]:pointer-events-none" : ""}`}>
         <div className="max-w-2xl mx-auto px-6 py-10">
+          {/* Letterhead for the printed or saved PDF copy */}
+          <div className="hidden print:flex items-center justify-between gap-6 border-b border-border pb-4 mb-6">
+            <img src={wrrcLogo.url} alt="Wash Rinse Repeat Cleaning Services" className="h-16 w-auto object-contain" />
+            <div className="text-right text-xs leading-relaxed">
+              <p className="font-semibold text-sm">{inv.business_name ?? "Wash Rinse Repeat Cleaning"}</p>
+              {inv.business_address && <p>{inv.business_address}</p>}
+              {inv.business_phone && <p>{formatPhone(inv.business_phone)}</p>}
+              {inv.business_email && <p>{inv.business_email}</p>}
+            </div>
+          </div>
           <div className="text-center mb-6">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Wash Rinse Repeat Cleaning</p>
+            <p className="text-xs uppercase tracking-widest text-muted-foreground print:hidden">Wash Rinse Repeat Cleaning</p>
             <h1 className="text-2xl font-medium mt-2">Invoice {inv.number}</h1>
             {inv.subject && <p className="text-sm mt-1">{inv.subject}</p>}
             <p className="text-sm text-muted-foreground mt-1">Billed to {inv.client_name}</p>
@@ -145,9 +156,23 @@ function PayInvoicePage() {
 
           <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 mb-6">
             <div className="flex items-baseline justify-between">
-              <span className="text-sm text-muted-foreground">Amount due</span>
+              <span className="text-sm text-muted-foreground">{inv.paid_cents > 0 ? "Invoice total" : "Amount due"}</span>
               <span className="text-3xl font-medium tabular-nums">{money(inv.total_cents, inv.currency)}</span>
             </div>
+            {inv.paid_cents > 0 && (
+              <dl className="mt-3 border-t border-border/40 pt-3 space-y-1 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">
+                    Paid{inv.last_payment?.date ? ` on ${formatDate(inv.last_payment.date)}` : ""}{inv.last_payment?.method ? ` · ${inv.last_payment.method}` : ""}
+                  </dt>
+                  <dd className="tabular-nums">−{money(inv.paid_cents, inv.currency)}</dd>
+                </div>
+                <div className="flex justify-between font-medium">
+                  <dt>Balance due</dt>
+                  <dd className="tabular-nums">{money(Math.max(inv.total_cents - inv.paid_cents, 0), inv.currency)}</dd>
+                </div>
+              </dl>
+            )}
             {inv.card_surcharge && inv.surcharge_cents > 0 && (
               <p className="text-xs text-muted-foreground mt-2">
                 Includes a {money(inv.surcharge_cents, inv.currency)} card processing surcharge.

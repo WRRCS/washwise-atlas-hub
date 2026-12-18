@@ -206,7 +206,7 @@ function OverviewTab({ client, clientId, isManagement, onSaved }: {
         <StatCard
           label="Outstanding balance"
           value={summary ? money(summary.outstanding_cents) : "—"}
-          hint={summary ? `${summary.open_invoices} open invoice${summary.open_invoices === 1 ? "" : "s"}` : undefined}
+          hint={summary ? `${summary.open_invoices} sent, unpaid invoice${summary.open_invoices === 1 ? "" : "s"}` : undefined}
         />
       </div>
 

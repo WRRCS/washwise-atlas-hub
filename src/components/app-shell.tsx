@@ -321,14 +321,14 @@ function AppShellInner({ children }: { children: ReactNode }) {
           <div className="p-4 border-t border-border/60">
             <div className="bg-clay-200/50 rounded-lg p-3 ring-1 ring-black/5">
               <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                {profile?.isSuperAdmin ? "Super admin" : profile?.role === "owner" ? "Owner" : profile?.role === "manager" ? "Manager" : "Cleaner"}
+                {!profile ? "\u00a0" : profile.isSuperAdmin ? "Super admin" : profile.role === "owner" ? "Owner" : profile.role === "manager" ? "Manager" : "Cleaner"}
               </p>
               <div className="flex items-center gap-3 mb-3">
                 <div className="size-8 rounded-full bg-clay-200 grid place-items-center text-xs font-medium">
-                  {(profile?.full_name ?? profile?.email ?? "?").slice(0, 1).toUpperCase()}
+                  {profile ? (profile.full_name ?? profile.email ?? "?").slice(0, 1).toUpperCase() : ""}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{profile?.full_name ?? "—"}</p>
+                  <p className="text-sm font-medium truncate">{profile ? profile.full_name ?? "—" : "\u00a0"}</p>
                   <p className="text-xs text-muted-foreground truncate">{profile?.email}</p>
                 </div>
               </div>

@@ -174,3 +174,13 @@ export function isBillableServiceDate(serviceDate: string, activationDate: strin
   if (!activationDate) return false;
   return serviceDate.slice(0, 10) >= activationDate.slice(0, 10);
 }
+
+/** Money a client owes: only invoices that were sent and are not yet paid. Drafts, paid and voided invoices never count. */
+export function countsAsOutstanding(status: string | null | undefined): boolean {
+  return status === "sent" || status === "overdue";
+}
+
+/** "1 cleaning", "2 cleanings". */
+export function cleaningsLabel(count: number): string {
+  return `${count} cleaning${count === 1 ? "" : "s"}`;
+}
