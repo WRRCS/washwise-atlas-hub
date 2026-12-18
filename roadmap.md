@@ -205,3 +205,8 @@
 - [ ] Leslie to confirm the start date, then set it, download the backup and run the clean-up herself (or ask for it). Not done: no date set, nothing flagged or archived.
 - [ ] Signed-in click-through of the new Business Settings card and Invoices notices — not done this turn.
 - [x] Practice Mode built independently of the blank real invoicing start date.
+
+## Financial access lock-down (Dec 18)
+- [x] Financial information limited to owners and managers an owner specifically authorizes (new "Financial access" switch, off by default); payroll and other people's wages limited to owners and managers with wage access. Enforced in database rules, server checks and screens. Rolled-back database check (cleaner, unauthorized manager, authorized manager, owner) passed; Leslie Walker verified refused everywhere; owner unaffected.
+- [x] Item 13 visual checks done as owner: invoice list desktop/phone, draft on phone, client outstanding, tips table, printed invoice letterhead and paid/balance summary.
+- [ ] Not exercised with a real manager account (none exists); job prices on cleanings remain visible to managers (separate existing "job pricing" setting).
