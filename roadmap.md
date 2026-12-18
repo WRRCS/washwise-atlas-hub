@@ -1,5 +1,9 @@
 # Roadmap
 
+## Payroll and timesheet audit (Dec 17 2026)
+- [x] Read-only audit of Dec 14–17 for all employees delivered in chat; no record, rate or calculation changed.
+- [ ] Waiting on Leslie's go-ahead (she said no changes yet): administrator-only QuickBooks Payroll Summary (exact weekly seconds, regular/overtime split, converted to decimal hours once, expected gross = entered hours x rate, exact wage and difference, review flags); one wage figure on Timesheet and Reports (today lines are rounded per cleaning on Timesheet and per day in Reports, so they differ by a cent); back-to-back cleanings at one place should each show their own hours (today all go to the first, the second shows 0.00). Her decisions: rounding rule (nearest hundredth or always up) and pay-period length.
+
 ## Invoicing and payments — phase 1 (Dec 15–16 2026)
 - [x] Audit with a rolled-back practice run; report in Files: WRRCS_Invoicing_Payment_Audit.docx.
 - [x] Mark as Sent (no client contact), Record Payment (full balance only; method, actual date, check no., notes, separate held tip), Paid only when fully covered, automatic "Invoice ready" client phone notice removed, Pacific invoice dates, apartment on lines, per-property invoices when a client does not combine.
