@@ -5674,6 +5674,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      sync_practice_permissions: {
+        Args: { _practice: string; _real: string }
+        Returns: undefined
+      }
       system_auto_clock_out: {
         Args: { _day_end: string; _day_start: string; _tenant: string }
         Returns: Json

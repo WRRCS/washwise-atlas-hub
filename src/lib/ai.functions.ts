@@ -89,6 +89,7 @@ export const sendAiMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: unknown) => sendSchema.parse(i))
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside AI services are switched off.");
     const apiKey = process.env.LOVABLE_API_KEY;
     if (!apiKey) throw new Error("AI is not configured");
 
@@ -236,6 +237,7 @@ export const setAiEnabled = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: unknown) => z.object({ enabled: z.boolean() }).parse(i))
   .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("outside AI services are switched off.");
     const { data: isOwner } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "owner" });
     if (!isOwner) throw new Error("Only owners can change this setting");
     const { data: profile } = await context.supabase.from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();

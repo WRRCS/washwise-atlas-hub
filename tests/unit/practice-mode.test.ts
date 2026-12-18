@@ -77,6 +77,7 @@ describe("Practice Mode send and payment blocks stay wired in", () => {
       ["src/lib/photo-sync.functions.ts", ["confirmTurnoPhotos"]],
       ["src/lib/push.functions.ts", ["savePushSubscription", "sendTestPush"]],
       ["src/lib/leads.functions.ts", ["sendTestLeadWebhook"]],
+      ["src/lib/ai.functions.ts", ["sendAiMessage", "setAiEnabled"]],
     ];
     for (const [file, names] of blocked) {
       const src = read(file);

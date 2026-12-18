@@ -687,6 +687,13 @@
       "when": 1797555382968,
       "tag": "0097_practice_mode_identity_previews_card",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797560993035,
+      "tag": "0098_practice_manager_permission_parity",
+      "breakpoints": true
     }
   ]
 }
