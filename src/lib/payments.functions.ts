@@ -40,7 +40,7 @@ export const listInvoicePayments = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ invoice_id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }): Promise<PaymentRow[]> => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
     if (!isMgr) return [];
     const { data: rows, error } = await (context.supabase as any)
       .from("payments")
@@ -57,7 +57,7 @@ export type PaymentForReview = PaymentRow & { invoice_number: string | null; cli
 export const listPaymentsNeedingReview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<PaymentForReview[]> => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
     if (!isMgr) return [];
     const { data: rows, error } = await (context.supabase as any)
       .from("payments")
@@ -82,8 +82,8 @@ export const resolvePaymentReview = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    if (!isMgr) throw new Error("Only owners and managers can review payments.");
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+    if (!isMgr) throw new Error("Only owners and people with financial access can review payments.");
     const { error } = await (context.supabase as any).from("payments").update({ needs_review: false }).eq("id", data.id);
     if (error) throw new Error(error.message);
     return { ok: true };

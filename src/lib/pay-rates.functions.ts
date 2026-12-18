@@ -1,16 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
+import { hasPayrollAccess } from "@/lib/finance-access.server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 /**
- * Hourly pay rates the caller may see: owners and managers get everyone in their business,
+ * Hourly pay rates the caller may see: owners and managers an owner gave wage access get everyone in their business,
  * anyone else gets only their own rate. Never returns another employee's rate to an employee.
  */
 export const visiblePayRates = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<Record<string, number>> => {
     const sb = context.supabase as any;
-    const { data: isMgr } = await sb.rpc("is_owner_or_manager");
-    if (!isMgr) {
+    if (!(await hasPayrollAccess(sb, context.userId))) {
       const { data: me } = await sb.rpc("my_profile");
       const rate = Number((me as any)?.hourly_rate_cents ?? 0);
       return rate > 0 ? { [context.userId]: rate } : {};

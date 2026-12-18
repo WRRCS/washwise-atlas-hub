@@ -88,7 +88,7 @@ function Employees() {
   const canManage = !!(caps?.isOwner || caps?.canManage);
   // Wages are admin-side only: owners always, plus anyone granted the
   // "View wages & hourly rates" access. Employees never see this column.
-  const showWages = isOwner || !!caps?.canViewWages;
+  const showWages = isOwner || !!caps?.canPayroll;
   const permsMap = new Map(
     (permsData as Array<{
       employee_id: string;
@@ -98,6 +98,7 @@ function Employees() {
       can_schedule: boolean;
       can_manage_clients_employees: boolean;
       can_view_wages: boolean;
+      can_view_financials: boolean;
     }>).map((p) => [p.employee_id, p]),
   );
 
@@ -172,6 +173,7 @@ function Employees() {
       can_schedule: boolean;
       can_manage_clients_employees: boolean;
       can_view_wages: boolean;
+      can_view_financials: boolean;
     },
   ) => {
     try {
@@ -533,6 +535,7 @@ type PermsRow = {
   can_schedule: boolean;
   can_manage_clients_employees: boolean;
   can_view_wages: boolean;
+  can_view_financials: boolean;
 };
 
 const EMPTY_PERMS = {
@@ -542,6 +545,7 @@ const EMPTY_PERMS = {
   can_schedule: false,
   can_manage_clients_employees: false,
   can_view_wages: false,
+  can_view_financials: false,
 };
 
 function EmployeeRow({ e, isOwnerViewer, showWages, perms, onSavePerms, onEdit, onImpersonate, onCopyInvite, onEmailLink, onGiveAccess, onRevoke, onDeactivate, onDelete, onChangeRole }: {
@@ -569,6 +573,7 @@ function EmployeeRow({ e, isOwnerViewer, showWages, perms, onSavePerms, onEdit, 
     can_schedule: perms?.can_schedule ?? false,
     can_manage_clients_employees: perms?.can_manage_clients_employees ?? false,
     can_view_wages: perms?.can_view_wages ?? false,
+    can_view_financials: perms?.can_view_financials ?? false,
   };
   const activeCount = Object.values(current).filter(Boolean).length;
   const summary = activeCount === 0 ? "Default" : `${activeCount} on`;
@@ -616,8 +621,8 @@ function EmployeeRow({ e, isOwnerViewer, showWages, perms, onSavePerms, onEdit, 
                     onChange={(v) => toggle("can_view_employee_contacts", v)}
                   />
                   <PermToggle
-                    label="View pricing & invoices"
-                    hint="See job prices and invoice amounts."
+                    label="View job pricing"
+                    hint="See the price on each cleaning."
                     checked={current.can_view_pricing}
                     onChange={(v) => toggle("can_view_pricing", v)}
                   />
@@ -642,10 +647,18 @@ function EmployeeRow({ e, isOwnerViewer, showWages, perms, onSavePerms, onEdit, 
                     />
                     <PermToggle
                       label="View wages & hourly rates"
-                      hint="See team hourly pay and labor costs. Owner-only by default."
+                      hint="See team hourly pay, the Payroll Summary and payroll exports. Managers only; owner-only by default."
                       checked={current.can_view_wages}
                       onChange={(v) => toggle("can_view_wages", v)}
                     />
+                    {e.role === "manager" && (
+                      <PermToggle
+                        label="Financial access"
+                        hint="See invoices, customer payments, balances, revenue reports, card fees and the admin tip tracker. Owner-only unless you turn this on."
+                        checked={current.can_view_financials}
+                        onChange={(v) => toggle("can_view_financials", v)}
+                      />
+                    )}
                   </div>
                 </div>
               </PopoverContent>

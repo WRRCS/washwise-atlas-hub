@@ -1,4 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { myCapabilities } from "@/lib/entities.functions";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -157,6 +158,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
     refetchInterval: 20_000,
   });
 
+  const capsFn = useServerFn(myCapabilities);
   const capableFn = useServerFn(amIClientChatCapable);
   const { data: capable } = useQuery({
     queryKey: ["client-chat-capable"],
@@ -174,6 +176,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   });
   const clientChatUnreadCount = clientChatUnread?.count ?? 0;
 
+  const { data: caps } = useQuery({ queryKey: ["my-capabilities"], queryFn: () => capsFn(), enabled: profile?.role === "manager" });
   const primaryNav = (() => {
     if (profile?.role === "employee") {
       const base = [...EMPLOYEE_NAV] as Array<{ to: string; label: string; icon: any }>;
@@ -182,8 +185,10 @@ function AppShellInner({ children }: { children: ReactNode }) {
       }
       return base;
     }
-    // owner + manager: full nav
-    return OWNER_NAV as ReadonlyArray<{ to: string; label: string; icon: any }>;
+    // Owners see everything; a manager sees money and payroll items only when an owner switched them on.
+    const all = OWNER_NAV as ReadonlyArray<{ to: string; label: string; icon: any }>;
+    if (profile?.role !== "manager") return all;
+    return all.filter((n) => (n.to !== "/invoices" || !!caps?.canFinance) && (n.to !== "/payroll-summary" || !!caps?.canPayroll));
   })();
 
   return (

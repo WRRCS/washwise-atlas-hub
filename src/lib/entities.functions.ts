@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { ownerGrantedAccess } from "@/lib/finance-access";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { clientContact, clientContactMap, staffDirectory } from "@/lib/privacy";
@@ -1031,6 +1032,8 @@ export const myCapabilities = createServerFn({ method: "GET" })
       { data: canViewPricing },
       { data: canViewWages },
       { data: canViewContacts },
+      { data: canFinance },
+      { data: isManager },
     ] = await Promise.all([
       context.supabase.rpc("is_owner"),
       context.supabase.rpc("is_owner_or_manager"),
@@ -1040,8 +1043,13 @@ export const myCapabilities = createServerFn({ method: "GET" })
       context.supabase.rpc("has_employee_permission", { _flag: "can_view_pricing" }),
       context.supabase.rpc("has_employee_permission", { _flag: "can_view_wages" }),
       context.supabase.rpc("has_employee_permission", { _flag: "can_view_employee_contacts" }),
+      context.supabase.rpc("has_financial_access"),
+      context.supabase.rpc("has_role", { _user_id: context.userId, _role: "manager" }),
     ]);
     return {
+      // Money and payroll: owners, or a manager an owner switched it on for.
+      canFinance: !!canFinance,
+      canPayroll: ownerGrantedAccess({ isOwner: !!isOwner, isManager: !!isManager, granted: !!canViewWages }),
       isOwner: !!isOwner,
       isStaff: !!isStaff,
       canManage: !!canManage,
@@ -1066,10 +1074,11 @@ export const listEmployeePermissions = createServerFn({ method: "GET" })
       can_schedule: boolean;
       can_manage_clients_employees: boolean;
       can_view_wages: boolean;
+      can_view_financials: boolean;
     }>;
     const { data, error } = await context.supabase
       .from("employee_permissions")
-      .select("employee_id, can_view_employee_contacts, can_view_pricing, can_view_client_cpni, can_schedule, can_manage_clients_employees, can_view_wages");
+      .select("employee_id, can_view_employee_contacts, can_view_pricing, can_view_client_cpni, can_schedule, can_manage_clients_employees, can_view_wages, can_view_financials");
     if (error) throw new Error(error.message);
     return data ?? [];
   });
@@ -1085,6 +1094,7 @@ export const setEmployeePermissions = createServerFn({ method: "POST" })
       can_schedule: z.boolean(),
       can_manage_clients_employees: z.boolean(),
       can_view_wages: z.boolean(),
+      can_view_financials: z.boolean(),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -1107,6 +1117,7 @@ export const setEmployeePermissions = createServerFn({ method: "POST" })
           can_schedule: data.can_schedule,
           can_manage_clients_employees: data.can_manage_clients_employees,
           can_view_wages: data.can_view_wages,
+          can_view_financials: data.can_view_financials,
         } as any,
         { onConflict: "tenant_id,employee_id" },
       );

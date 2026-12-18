@@ -1143,6 +1143,7 @@ export type Database = {
           can_schedule: boolean
           can_view_client_cpni: boolean
           can_view_employee_contacts: boolean
+          can_view_financials: boolean
           can_view_pricing: boolean
           can_view_wages: boolean
           employee_id: string
@@ -1156,6 +1157,7 @@ export type Database = {
           can_schedule?: boolean
           can_view_client_cpni?: boolean
           can_view_employee_contacts?: boolean
+          can_view_financials?: boolean
           can_view_pricing?: boolean
           can_view_wages?: boolean
           employee_id: string
@@ -1168,6 +1170,7 @@ export type Database = {
           can_schedule?: boolean
           can_view_client_cpni?: boolean
           can_view_employee_contacts?: boolean
+          can_view_financials?: boolean
           can_view_pricing?: boolean
           can_view_wages?: boolean
           employee_id?: string
@@ -5123,6 +5126,10 @@ export type Database = {
       }
       _practice_wipe: { Args: { _t: string }; Returns: undefined }
       _reports_can_cpni: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _reports_finance_guard: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       _reports_guard: { Args: Record<PropertyKey, never>; Returns: undefined }
       admin_correct_drive: {
         Args: {
@@ -5372,6 +5379,10 @@ export type Database = {
         Returns: boolean
       }
       has_employee_permission: { Args: { _flag: string }; Returns: boolean }
+      has_financial_access: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

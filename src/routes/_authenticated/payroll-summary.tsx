@@ -48,7 +48,7 @@ function PayrollSummaryPage() {
 
   const capsFn = useServerFn(myCapabilities);
   const caps = useQuery({ queryKey: ["my-capabilities"], queryFn: () => capsFn() });
-  const isMgr = !!caps.data?.isStaff;
+  const isMgr = !!caps.data?.canPayroll;
   const dayFn = useServerFn(listDailyTimesheet);
   const ratesFn = useServerFn(visiblePayRates);
   const rates = useQuery({ queryKey: ["visible-pay-rates"], queryFn: () => ratesFn(), staleTime: 5 * 60_000, enabled: isMgr });
@@ -110,7 +110,7 @@ function PayrollSummaryPage() {
     return (
       <>
         <PageHeader title="QuickBooks Payroll Summary" />
-        <p className="max-w-3xl mx-auto w-full px-4 md:px-8 py-10 text-sm text-muted-foreground">Only owners and managers can view the payroll summary. Your own hours and pay are on your <Link to="/timesheet" className="underline">Timesheet</Link>.</p>
+        <p className="max-w-3xl mx-auto w-full px-4 md:px-8 py-10 text-sm text-muted-foreground">Only owners and people an owner has given wage access can view the payroll summary. Your own hours and pay are on your <Link to="/timesheet" className="underline">Timesheet</Link>.</p>
       </>
     );
   }

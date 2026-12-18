@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FinanceGate } from "@/components/finance-gate";
 import { cleaningsLabel } from "@/lib/invoice-rules";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -73,7 +74,7 @@ export const Route = createFileRoute("/_authenticated/invoices/")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
-  component: InvoicesPage,
+  component: FinanceOnlyPage,
   errorComponent: ({ error }) => <div className="p-8 text-sm text-destructive">{(error as Error).message}</div>,
 });
 
@@ -796,4 +797,8 @@ function MonthlyBundleDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function FinanceOnlyPage() {
+  return <FinanceGate><InvoicesPage /></FinanceGate>;
 }

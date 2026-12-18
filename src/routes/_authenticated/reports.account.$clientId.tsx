@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FinanceGate } from "@/components/finance-gate";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { reportClientAccount, type ClientAccount } from "@/lib/owner-reports.fun
 import { Kpi, fmtDate, fmtMoney } from "@/components/report-ui";
 
 export const Route = createFileRoute("/_authenticated/reports/account/$clientId")({
-  component: ClientAccountPage,
+  component: FinanceOnlyPage,
 });
 
 const TABS = ["Appointments", "Billing", "SOP & access", "Communications"] as const;
@@ -191,4 +192,8 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 function List<T>({ rows, render, empty }: { rows: T[]; render: (row: T, i: number) => React.ReactNode; empty: string }) {
   if (!rows?.length) return <p className="py-4 text-sm text-muted-foreground">{empty}</p>;
   return <div className="divide-y divide-border/40">{rows.map((r, i) => render(r, i))}</div>;
+}
+
+function FinanceOnlyPage() {
+  return <FinanceGate><ClientAccountPage /></FinanceGate>;
 }

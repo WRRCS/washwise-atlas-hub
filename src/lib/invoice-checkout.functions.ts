@@ -174,8 +174,8 @@ export const previewPublicInvoicePhotos = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }): Promise<InvoicePhotosResult> => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    if (!isMgr) return { error: "Only owners and managers can preview invoices." };
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+    if (!isMgr) return { error: "Only owners and people with financial access can preview invoices." };
     const { data: own } = await context.supabase.from("invoices").select("id").eq("id", data.id).maybeSingle();
     if (!own) return { error: "Invoice not found" };
     return loadInvoicePhotos(data.id, { allowDraft: true });
@@ -191,8 +191,8 @@ export const previewPublicInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }): Promise<InvoiceSummary> => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    if (!isMgr) return { error: "Only owners and managers can preview invoices." };
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+    if (!isMgr) return { error: "Only owners and people with financial access can preview invoices." };
     // Must be an invoice the signed-in staff member can already see.
     const { data: own } = await context.supabase.from("invoices").select("id").eq("id", data.id).maybeSingle();
     if (!own) return { error: "Invoice not found" };

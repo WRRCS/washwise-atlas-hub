@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMyCapabilities } from "@/components/finance-gate";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
@@ -29,11 +30,12 @@ function TimesheetsReport() {
     enabled: gate.allowed,
   });
 
+  const canPayroll = !!useMyCapabilities().data?.canPayroll;
   const fetchPayroll = useServerFn(reportPayroll);
   const payroll = useQuery<PayrollRow[]>({
     queryKey: ["report-payroll", from, to],
     queryFn: () => fetchPayroll({ data: { from, to } }),
-    enabled: gate.allowed,
+    enabled: gate.allowed && canPayroll,
     retry: false,
   });
   const money = (c: number) => (c / 100).toFixed(2);

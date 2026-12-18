@@ -19,8 +19,8 @@ async function surchargeSetting(sb: any, tenantId: string | null | undefined): P
 }
 
 async function requireManager(context: { supabase: any }, what: string) {
-  const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-  if (!isMgr) throw new Error(`Only owners and managers can ${what}.`);
+  const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+  if (!isMgr) throw new Error(`Only owners and people with financial access can ${what}.`);
 }
 
 // ============= List / Filter =============
@@ -375,8 +375,8 @@ export const previewInvoiceEmail = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), to_email: z.string().trim().max(255).optional() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    if (!isMgr) throw new Error("Only owners and managers can preview invoice emails.");
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+    if (!isMgr) throw new Error("Only owners and people with financial access can preview invoice emails.");
     const to = data.to_email && z.string().email().safeParse(data.to_email).success ? data.to_email : null;
     const email = await composeInvoiceEmail(context.supabase, data.id, to);
     return { to: email.to, subject: email.subject, html: email.html };
@@ -388,8 +388,8 @@ export const sendInvoice = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), to_email: z.string().trim().email().max(255).optional() }).parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    if (!isMgr) throw new Error("Only owners and managers can send invoices.");
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+    if (!isMgr) throw new Error("Only owners and people with financial access can send invoices.");
     const { to, subject, html, text, invoiceId } = await composeInvoiceEmail(context.supabase, data.id, data.to_email);
     if (!to) throw new Error("Enter an email address to send this invoice to.");
     // Invoices go only to an address saved on the invoice's client (main or secondary email).
@@ -444,8 +444,8 @@ export const deleteInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    if (!isMgr) throw new Error("Only owners and managers can delete invoices.");
+    const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+    if (!isMgr) throw new Error("Only owners and people with financial access can delete invoices.");
     const { data: inv } = await context.supabase.from("invoices").select("id, status, paid_cents").eq("id", data.id).maybeSingle();
     if (!inv) throw new Error("Invoice not found");
     if (inv.status !== "draft" || ((inv as any).paid_cents ?? 0) > 0)
@@ -1052,8 +1052,8 @@ const invoiceEditorSchema = z.object({
 type InvoiceEditorInput = z.infer<typeof invoiceEditorSchema>;
 
 async function requireInvoiceManager(context: { supabase: any; userId: string }) {
-  const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-  if (!isMgr) throw new Error("Only owners and managers can edit invoices.");
+  const { data: isMgr } = await context.supabase.rpc("has_financial_access" as never);
+  if (!isMgr) throw new Error("Only owners and people with financial access can edit invoices.");
   const { data: prof } = await context.supabase
     .from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();
   if (!prof) throw new Error("No profile");

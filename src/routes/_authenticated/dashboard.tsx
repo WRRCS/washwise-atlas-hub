@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMyCapabilities } from "@/components/finance-gate";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { closeJobs } from "@/lib/jobs.functions";
 import { useServerFn } from "@tanstack/react-start";
@@ -127,6 +128,8 @@ function DashboardPage() {
   const tomorrowKey = new Date(Date.parse(`${todayKey}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const from = zonedToUTCISO(todayKey, "00:00", tz);
   const to = zonedToUTCISO(tomorrowKey, "00:00", tz);
+  // Revenue and money owed are for owners and people an owner gave financial access.
+  const canFinance = !!useMyCapabilities().data?.canFinance;
   const fetchStats = useServerFn(getDashboardStats);
   const fetchJobs = useServerFn(listJobs);
   const fetchActivity = useServerFn(getRecentActivity);
@@ -147,6 +150,7 @@ function DashboardPage() {
   const { data: money } = useQuery({
     queryKey: ["dashboard-money"],
     queryFn: () => fetchMoney(),
+    enabled: canFinance,
   });
   const { data: openShifts = [] } = useQuery({
     queryKey: ["dashboard-open-shifts"],
@@ -304,9 +308,9 @@ function DashboardPage() {
           </div>
 
           <div className="space-y-4">
-            <ReadyToInvoice />
+            {canFinance && <ReadyToInvoice />}
             {/* Money owed */}
-            <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+            {canFinance && <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-2">
                 <h2 className="text-sm font-medium flex items-center gap-2">
                   <DollarSign className="size-4 text-destructive" />
@@ -344,7 +348,7 @@ function DashboardPage() {
                   ))}
                 </ul>
               )}
-            </section>
+            </section>}
 
             {/* Leads needing a reply */}
             <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
@@ -408,18 +412,18 @@ function DashboardPage() {
             value={String(stats?.jobsCompletedThisWeek ?? "—")}
             accent="bg-success/15 text-success"
           />
-          <StatCard
+          {canFinance && <StatCard
             icon={DollarSign}
             label="Revenue this month"
             value={stats ? fmtCents(stats.revenueThisMonthCents) : "—"}
             accent="bg-clay-200 text-foreground"
-          />
-          <StatCard
+          />}
+          {canFinance && <StatCard
             icon={FileText}
             label="Money owed"
             value={stats ? fmtCents(stats.outstandingCents) : "—"}
             accent="bg-destructive/10 text-destructive"
-          />
+          />}
         </div>
 
         {/* Quick actions */}

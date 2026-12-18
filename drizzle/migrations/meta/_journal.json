@@ -694,6 +694,20 @@
       "when": 1797560993035,
       "tag": "0098_practice_manager_permission_parity",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797579658382,
+      "tag": "0099_financial_access_owner_granted",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797579836665,
+      "tag": "0100_wages_owner_or_authorized_manager",
+      "breakpoints": true
     }
   ]
 }

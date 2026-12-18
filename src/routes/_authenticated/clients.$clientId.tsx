@@ -58,6 +58,7 @@ function ClientDetail() {
   });
   const capsQ = useQuery({ queryKey: ["my-capabilities"], queryFn: () => capsFn() });
   const isManagement = !!(capsQ.data?.isOwner || capsQ.data?.canManage);
+  const canFinance = !!capsQ.data?.canFinance;
 
   if (isLoading) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>;
   if (error) {
@@ -120,13 +121,13 @@ function ClientDetail() {
             <TabsTrigger value="sop">SOP</TabsTrigger>
             <TabsTrigger value="recurring">Recurring</TabsTrigger>
             <TabsTrigger value="jobs">Jobs</TabsTrigger>
-            <TabsTrigger value="invoices">Invoices</TabsTrigger>
+            {canFinance && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
             <TabsTrigger value="notes">Notes</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="mt-6 space-y-4">
-            <OverviewTab client={client} clientId={clientId} isManagement={isManagement} onSaved={invalidate} />
+            <OverviewTab client={client} clientId={clientId} isManagement={isManagement} canFinance={canFinance} onSaved={invalidate} />
           </TabsContent>
           <TabsContent value="properties" className="mt-6">
             <PropertiesTab clientId={clientId} spec={client.spec} onSpecSaved={invalidate} />
@@ -141,7 +142,7 @@ function ClientDetail() {
             <JobsTab clientId={clientId} />
           </TabsContent>
           <TabsContent value="invoices" className="mt-6">
-            <InvoicesTab clientId={clientId} />
+            {canFinance && <InvoicesTab clientId={clientId} />}
           </TabsContent>
           <TabsContent value="notes" className="mt-6">
             <NotesTab clientId={clientId} notes={client.notes} onChanged={invalidate} isManagement={isManagement} />
@@ -174,8 +175,8 @@ type ClientRecord = {
   photos: Array<{ id: string; storage_path: string; caption: string | null; uploaded_at: string; url: string | null }>;
 };
 
-function OverviewTab({ client, clientId, isManagement, onSaved }: {
-  client: ClientRecord; clientId: string; isManagement: boolean; onSaved: () => void;
+function OverviewTab({ client, clientId, isManagement, canFinance, onSaved }: {
+  client: ClientRecord; clientId: string; isManagement: boolean; canFinance: boolean; onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const summaryFn = useServerFn(getClientSummary);
@@ -203,11 +204,11 @@ function OverviewTab({ client, clientId, isManagement, onSaved }: {
           value={summary?.last_job ? format(new Date(summary.last_job.scheduled_start), "MMM d") : "—"}
           hint={summary?.last_job?.property ?? summary?.last_job?.service ?? undefined}
         />
-        <StatCard
+        {canFinance && <StatCard
           label="Outstanding balance"
           value={summary ? money(summary.outstanding_cents) : "—"}
           hint={summary ? `${summary.open_invoices} sent, unpaid invoice${summary.open_invoices === 1 ? "" : "s"}` : undefined}
-        />
+        />}
       </div>
 
       <div className="bg-card p-6 rounded-xl ring-1 ring-black/5 space-y-4">

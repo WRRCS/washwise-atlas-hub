@@ -1,4 +1,5 @@
 import { csvCell } from "@/lib/csv";
+import { useMyCapabilities } from "@/components/finance-gate";
 import { DriveTimeDialog, driveDateTime } from "@/components/drive-time-dialog";
 import { useT, translateNow as tn, activeLocales, dateLocaleOpts } from "@/lib/i18n";
 import { TimesheetCorrectionDialog } from "@/components/timesheet-correction-dialog";
@@ -369,6 +370,7 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const fn = useServerFn(listDailyTimesheet);
   const tt = useT();
+  const canPayroll = !!useMyCapabilities().data?.canPayroll;
   const results = useQueries({ queries: days.map((d) => dayQuery(fn, d)) });
   const rates = usePayRates();
   const loading = results.some((r) => r.isLoading);
@@ -435,7 +437,7 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
         <span className="text-sm font-medium ml-2">{format(start, "MMM d", dateLocaleOpts())} – {format(addDays(start, 6), "MMM d, yyyy", dateLocaleOpts())}</span>
         {picker}
         <span className="ml-auto flex gap-2">
-          {isMgr && <Button variant="outline" size="sm" asChild><Link to="/payroll-summary" search={{ week: format(start, "yyyy-MM-dd") }}>{tt("Payroll Summary")}</Link></Button>}
+          {canPayroll && <Button variant="outline" size="sm" asChild><Link to="/payroll-summary" search={{ week: format(start, "yyyy-MM-dd") }}>{tt("Payroll Summary")}</Link></Button>}
           {list.length > 0 && <Button variant="ghost" size="sm" onClick={() => setOpen(allOpen ? new Set() : new Set(list.map((g) => g.id)))}>{tt(allOpen ? "Collapse all" : "Expand all")}</Button>}
           <Button variant="outline" size="sm" onClick={download}><Download className="size-4 mr-1.5" />{tt("Download")}</Button>
         </span>

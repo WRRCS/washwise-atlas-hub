@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requirePayrollAccess } from "@/lib/finance-access.server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { addDaysKey, microsOf, mondayOf, payrollEntry, HOUR_US } from "./payroll-week";
@@ -272,11 +273,7 @@ export const reportPayroll = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => rangeSchema.parse(input))
   .handler(async ({ data, context }): Promise<PayrollRow[]> => {
     const sb = context.supabase as any;
-    const [{ data: isOwner }, { data: isMgr }] = await Promise.all([
-      sb.rpc("has_role", { _user_id: context.userId, _role: "owner" }),
-      sb.rpc("has_role", { _user_id: context.userId, _role: "manager" }),
-    ]);
-    if (!isOwner && !isMgr) throw new Error("Only owners and managers can view payroll.");
+    await requirePayrollAccess(sb, context.userId);
 
     const periodFrom = mondayOf(data.from), periodTo = addDaysKey(mondayOf(data.to), 6);
     const { data: rows, error } = await sb.rpc("report_timesheets", { _from: periodFrom, _to: periodTo });

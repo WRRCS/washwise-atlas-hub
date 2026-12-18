@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { FinanceGate } from "@/components/finance-gate";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo } from "react";
@@ -9,7 +10,7 @@ import { reportSalesSummary, type SalesSummaryRow } from "@/lib/owner-reports.fu
 import { ArchiveButton, ArchiveNotice, Column, Kpi, RangeBar, ReportTable, fmtDate, fmtMoney, useArchiveGate, useDateRange } from "@/components/report-ui";
 
 export const Route = createFileRoute("/_authenticated/reports/sales")({
-  component: SalesSummaryReport,
+  component: FinanceOnlyPage,
 });
 
 function SalesSummaryReport() {
@@ -123,4 +124,8 @@ function SalesSummaryReport() {
       )}
     </div>
   );
+}
+
+function FinanceOnlyPage() {
+  return <FinanceGate><SalesSummaryReport /></FinanceGate>;
 }

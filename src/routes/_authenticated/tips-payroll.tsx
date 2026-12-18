@@ -183,7 +183,7 @@ function TipPayrollPage() {
         ) : null}
         {perms.data && !isMgr ? (
           <p className="rounded-lg border border-border/60 p-4 text-sm">
-            Only owners and managers can view payroll tips.
+            Only owners and people an owner has given financial access can view payroll tips.
           </p>
         ) : null}
         {query.error ? (

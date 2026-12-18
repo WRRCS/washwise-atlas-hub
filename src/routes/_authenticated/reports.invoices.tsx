@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { FinanceGate } from "@/components/finance-gate";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { reportInvoices, type InvoiceReportRow } from "@/lib/owner-reports.funct
 import { ArchiveButton, ArchiveNotice, Column, Kpi, RangeBar, ReportTable, fmtDate, fmtMoney, useArchiveGate, useDateRange } from "@/components/report-ui";
 
 export const Route = createFileRoute("/_authenticated/reports/invoices")({
-  component: InvoicesReport,
+  component: FinanceOnlyPage,
 });
 
 const STATUSES = ["all", "draft", "sent", "overdue", "paid", "cancelled"] as const;
@@ -113,4 +114,8 @@ function StatusChip({ status }: { status: string }) {
     : status === "sent" ? "bg-amber-100 text-amber-700"
     : "bg-muted text-muted-foreground";
   return <span className={`rounded-full px-2 py-0.5 text-xs capitalize ${tone}`}>{status}</span>;
+}
+
+function FinanceOnlyPage() {
+  return <FinanceGate><InvoicesReport /></FinanceGate>;
 }

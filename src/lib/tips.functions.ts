@@ -86,9 +86,9 @@ function mapTip(raw: unknown): TipRow {
 }
 
 async function assertManager(supabase: SupabaseClient<Database>) {
-  const { data: ok, error } = await supabase.rpc("is_owner_or_manager");
+  const { data: ok, error } = await supabase.rpc("has_financial_access");
   if (error) throw new Error(error.message);
-  if (!ok) throw new Error("Only owners and managers can manage tips");
+  if (!ok) throw new Error("Only owners and people with financial access can manage tips");
 }
 
 function todayPacific(): string {
@@ -328,7 +328,7 @@ export const correctTipAllocations = createServerFn({ method: "POST" })
 export const canManageTips = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data } = await context.supabase.rpc("is_owner_or_manager");
+    const { data } = await context.supabase.rpc("has_financial_access");
     return { isManager: !!data };
   });
 

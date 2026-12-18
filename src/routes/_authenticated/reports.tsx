@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { useMyCapabilities } from "@/components/finance-gate";
 import { AppShell, PageHeader } from "@/components/app-shell";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -21,13 +22,18 @@ const TABS = [
   { to: "/reports/communications", label: "Communications" },
 ] as const;
 
+const FINANCE_TABS = new Set<string>(["/reports", "/reports/weekly", "/reports/sales", "/reports/transactions", "/reports/invoices", "/reports/balances"]);
+
 function ReportsLayout() {
+  const caps = useMyCapabilities();
+  // Until access is known, show only the reports everyone on the admin side may open.
+  const canFinance = !!caps.data?.canFinance;
   return (
     <AppShell>
       <PageHeader title="Reports" subtitle="Owner reporting — revenue, billing, clients, and history" />
       <div className="border-b border-border/60 bg-card/60">
         <nav className="max-w-7xl mx-auto w-full px-6 md:px-8 flex gap-1 overflow-x-auto">
-          {TABS.map((t) => (
+          {TABS.filter((t) => canFinance || !FINANCE_TABS.has(t.to)).map((t) => (
             <Link
               key={t.to}
               to={t.to}

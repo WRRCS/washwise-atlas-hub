@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { FinanceGate } from "@/components/finance-gate";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
@@ -24,7 +25,7 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/_authenticated/reports/weekly")({
   validateSearch: zodValidator(searchSchema),
-  component: WeeklyOverview,
+  component: FinanceOnlyPage,
 });
 
 // ---------- period math ----------
@@ -274,4 +275,8 @@ function WeeklyOverview() {
       )}
     </div>
   );
+}
+
+function FinanceOnlyPage() {
+  return <FinanceGate><WeeklyOverview /></FinanceGate>;
 }

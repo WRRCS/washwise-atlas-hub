@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { FinanceGate } from "@/components/finance-gate";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { zodValidator, fallback } from "@tanstack/zod-adapter";
@@ -25,7 +26,7 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/_authenticated/reports/")({
   validateSearch: zodValidator(searchSchema),
-  component: ReportsPage,
+  component: FinanceOnlyPage,
   errorComponent: ({ error }) => (
     <AppShell><div className="p-8 text-red-600">Error: {(error as Error).message}</div></AppShell>
   ),
@@ -518,4 +519,8 @@ function Card({ title, children, onExport, headerRight }: {
       <div className="p-4">{children}</div>
     </div>
   );
+}
+
+function FinanceOnlyPage() {
+  return <FinanceGate><ReportsPage /></FinanceGate>;
 }
