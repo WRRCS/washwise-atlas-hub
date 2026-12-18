@@ -27,7 +27,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   listDailyTimesheet, type DailyRow,
 } from "@/lib/visits.functions";
-import { useBusinessTz } from "@/hooks/use-business-tz";
 
 export const Route = createFileRoute("/_authenticated/timesheet")({
   head: () => ({
@@ -66,7 +65,6 @@ const shortDur = (m: number) => {
 type Issue = "No-Show" | "Missing punch" | "Late" | "Clocked in" | "Repeated" | null;
 
 function TimesheetPage() {
-  const tz = useBusinessTz();
   const t = useT();
   const { day: dayParam } = Route.useSearch();
   const [day, setDay] = useState(() => {
@@ -87,7 +85,7 @@ function TimesheetPage() {
   const isMgr = !!caps?.isStaff;
 
   const time = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleTimeString(activeLocales()[0] ?? "en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).toLowerCase() : "—";
+    iso ? new Date(iso).toLocaleTimeString(activeLocales()[0] ?? "en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" }).toLowerCase() : "—";
 
   const rows = q.data?.rows ?? [];
   const entries = q.data?.adjustedEntries ?? q.data?.entries ?? [];

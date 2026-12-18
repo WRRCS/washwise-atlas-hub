@@ -1,3 +1,4 @@
+import { payrollEntry } from "./payroll-week";
 /** Weekly overtime threshold (Washington: 1.5x pay over 40 hours in a workweek). */
 export const OVERTIME_THRESHOLD_MIN = 40 * 60;
 export const OVERTIME_MULTIPLIER = 1.5;
@@ -17,7 +18,10 @@ export function weeklyPay(perDayMin: number[], rateCents: number, priorMin = 0):
     const regularMin = Math.min(min, regularLeft);
     const overtimeMin = min - regularMin;
     running += min;
-    const cents = Math.round((regularMin / 60) * rateCents + (overtimeMin / 60) * rateCents * OVERTIME_MULTIPLIER);
+    // Allocate the change in weekly gross; never round a day's time on its own.
+    const after = payrollEntry(Math.round(running * 60_000_000), rateCents).expectedCents ?? 0;
+    const before = payrollEntry(Math.round((running - min) * 60_000_000), rateCents).expectedCents ?? 0;
+    const cents = after - before;
     return { regularMin, overtimeMin, cents };
   });
   return {

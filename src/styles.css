@@ -247,3 +247,10 @@ html.practice-mode body { padding-top: var(--practice-offset); }
   body:has(.print-sheet) .print-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; padding: 0; page: sheet; }
   @page sheet { size: landscape; margin: 12mm; }
 }
+@media print {
+  .print-sheet table { width: 100%; min-width: 0; table-layout: fixed; font-size: 8px; }
+  .print-sheet th, .print-sheet td { padding: 4px 2px; white-space: normal; overflow-wrap: anywhere; }
+  .print-sheet th { font-size: 8px; }
+  .print-sheet td div { font-size: 7px; }
+  .print-sheet tr { break-inside: avoid; }
+}

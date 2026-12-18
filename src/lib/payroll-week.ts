@@ -59,7 +59,7 @@ export function payrollEntry(exactUs: number, rateCents: number | null | undefin
 export const hundredthsText = (h: number) => (h / 100).toFixed(2);
 /** Exact time as h:mm:ss (whole seconds shown; the fraction is kept in the totals). */
 export function clockText(us: number) {
-  const s = Math.floor(Math.max(0, us) / 1_000_000);
+  const s = Math.round(Math.max(0, us) / 1_000_000);
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 /** Exact decimal hours for review, four places. */

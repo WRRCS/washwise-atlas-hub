@@ -365,6 +365,7 @@ const UK: Record<string, string> = {
   "Scheduled hrs": "Заплановано год",
   "Total paid hrs": "Усього оплачених год",
   "Est. wages": "Орієнтовна оплата",
+  "Payroll Summary": "Підсумок зарплати",
   "Actual / payroll hrs": "Фактичні / розрахункові год",
   "actual": "фактично",
   "Paid drive time": "Оплачуваний час у дорозі",

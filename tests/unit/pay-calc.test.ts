@@ -17,4 +17,9 @@ describe("timesheet earnings", () => {
     const r = weeklyPay([3 * 60], 2300, 38 * 60);
     expect(r.days[0]).toEqual({ regularMin: 120, overtimeMin: 60, cents: 2 * 2300 + 3450 });
   });
+  it("allocates daily wages from the weekly gross so small roundings cannot accumulate", () => {
+    const p = weeklyPay([60 + 10/60, 60 + 10/60, 60 + 10/60], 2500);
+    expect(p.totalCents).toBe(7525);
+    expect(p.days.map(d => d.cents)).toEqual([2525, 2500, 2500]);
+  });
 });

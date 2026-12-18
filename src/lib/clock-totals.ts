@@ -1,6 +1,7 @@
+import { microsOf } from "./payroll-week";
 export type ClockInterval = { started_at: string; ended_at: string | null; kind?: string };
 export function intervalMinutes(entry: ClockInterval, now = Date.now(), from = -Infinity, to = Infinity) {
-  return Math.max(0, Math.min(entry.ended_at ? Date.parse(entry.ended_at) : now, to) - Math.max(Date.parse(entry.started_at), from)) / 60000;
+  return Math.max(0, Math.min(entry.ended_at ? microsOf(entry.ended_at) : now * 1000, to * 1000) - Math.max(microsOf(entry.started_at), from * 1000)) / 60_000_000;
 }
 /** Daily totals clip durations, never the saved timestamps supplied to editors. */
 export function dailyIntervalMinutes(entry: ClockInterval, window: { from: string; to: string }, now = Date.now()) {
