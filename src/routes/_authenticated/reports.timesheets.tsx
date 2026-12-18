@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo, useState } from "react";
@@ -37,22 +37,25 @@ function TimesheetsReport() {
     retry: false,
   });
   const money = (c: number) => (c / 100).toFixed(2);
+  // One row per employee per Mon–Sun pay week: the hours to type into QuickBooks and the gross they produce.
   const exportQuickBooks = () => {
     downloadCsv(
-      `payroll-quickbooks-${from}-to-${to}.csv`,
-      (payroll.data ?? []).map((p) => ({
+      `payroll-quickbooks-${period?.from ?? from}-to-${period?.to ?? to}.csv`,
+      (payroll.data ?? []).flatMap((p) => p.weeks.map((w) => ({
         "Employee": p.full_name,
-        "Pay Period Start": from,
-        "Pay Period End": to,
-        "Regular Hours": p.regular_hours.toFixed(2),
-        "Overtime Hours": p.overtime_hours.toFixed(2),
+        "Pay Week Start": w.week_start,
+        "Pay Week End": w.week_end,
+        "Regular Hours": w.regular_hours.toFixed(2),
+        "Overtime Hours": w.overtime_hours.toFixed(2),
+        "Total Hours": (w.regular_hours + w.overtime_hours).toFixed(2),
         "Hourly Rate": p.hourly_rate_cents != null ? money(p.hourly_rate_cents) : "",
-        "Gross Pay": money(p.gross_cents),
-        "Tips": money(p.tips_cents),
-        "Total": money(p.gross_cents + p.tips_cents),
-      })),
+        "Expected Gross Pay": money(w.gross_cents),
+        "Exact Hours Worked": w.exact_hours.toFixed(4),
+      }))),
     );
   };
+  const first = payroll.data?.[0];
+  const period = first ? { from: first.period_from, to: first.period_to } : null;
 
   const all = query.data ?? [];
   const rows = useMemo(() => {
@@ -114,16 +117,23 @@ function TimesheetsReport() {
 
       {payroll.data && payroll.data.length ? (
         <section className="rounded-xl border border-border/60 bg-card p-4">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h2 className="text-sm font-semibold">Payroll summary</h2>
-            <Button size="sm" variant="outline" onClick={exportQuickBooks}>Export for QuickBooks</Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" asChild><Link to="/payroll-summary">QuickBooks Payroll Summary</Link></Button>
+              <Button size="sm" variant="outline" onClick={exportQuickBooks}>Export for QuickBooks</Button>
+            </span>
           </div>
+          {period ? <p className="text-xs text-muted-foreground mb-2">Covers whole pay weeks (Mon–Sun) from {fmtDate(period.from)} to {fmtDate(period.to)}. Payroll hours are each week's exact time rounded up once to the next hundredth; gross pay is payroll hours × rate.</p> : null}
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[720px]">
               <thead className="text-muted-foreground text-xs">
                 <tr className="text-left">
                   <th className="py-1.5">Employee</th>
-                  <th className="text-right">Hours</th>
+                  <th className="text-right">Exact hours</th>
+                  <th className="text-right">Regular hrs</th>
+                  <th className="text-right">Overtime hrs</th>
+                  <th className="text-right">Payroll hrs</th>
                   <th className="text-right">Rate</th>
                   <th className="text-right">Gross pay</th>
                   <th className="text-right">Tips</th>
@@ -134,7 +144,10 @@ function TimesheetsReport() {
                 {payroll.data.map((p) => (
                   <tr key={p.employee_id} className="tabular-nums">
                     <td className="py-1.5">{p.full_name}</td>
-                    <td className="text-right">{p.hours.toFixed(2)}</td>
+                    <td className="text-right text-muted-foreground">{p.hours.toFixed(4)}</td>
+                    <td className="text-right">{p.regular_hours.toFixed(2)}</td>
+                    <td className="text-right">{p.overtime_hours.toFixed(2)}</td>
+                    <td className="text-right font-medium">{p.payroll_hours.toFixed(2)}</td>
                     <td className="text-right">{p.hourly_rate_cents != null ? `$${money(p.hourly_rate_cents)}` : <span className="text-muted-foreground">No rate set</span>}</td>
                     <td className="text-right">${money(p.gross_cents)}</td>
                     <td className="text-right">${money(p.tips_cents)}</td>

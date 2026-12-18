@@ -239,3 +239,11 @@ html.practice-mode body { padding-top: var(--practice-offset); }
 @media print {
   html.practice-mode body { padding-top: 0; }
 }
+
+/* Printable sheets (payroll summary): print only the sheet, without the menu or toolbars. */
+@media print {
+  body:has(.print-sheet) * { visibility: hidden; }
+  body:has(.print-sheet) .print-sheet, body:has(.print-sheet) .print-sheet * { visibility: visible; }
+  body:has(.print-sheet) .print-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; max-width: none; padding: 0; page: sheet; }
+  @page sheet { size: landscape; margin: 12mm; }
+}

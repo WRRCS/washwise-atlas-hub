@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { payrollForRange } from "./payroll-calc";
+import { addDaysKey, microsOf, mondayOf, payrollEntry, HOUR_US } from "./payroll-week";
 
 const rangeSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -247,18 +247,26 @@ export const reportClientAccount = createServerFn({ method: "POST" })
     return row as ClientAccount;
   });
 
+export type PayrollWeek = { week_start: string; week_end: string; exact_hours: number; regular_hours: number; overtime_hours: number; gross_cents: number };
 export type PayrollRow = {
   employee_id: string;
   full_name: string;
+  /** Exact unrounded hours across the pay weeks covered. */
   hours: number;
+  /** QuickBooks hours: each week's regular and overtime time rounded up once to the next hundredth. */
   regular_hours: number;
   overtime_hours: number;
+  payroll_hours: number;
   hourly_rate_cents: number | null;
+  /** Expected QuickBooks gross = payroll hours × rate (overtime at 1.5×). */
   gross_cents: number;
   tips_cents: number;
+  period_from: string;
+  period_to: string;
+  weeks: PayrollWeek[];
 };
 
-/** Owner/manager-only wages: adjusted intervals and Monday–Sunday overtime; tips separate. */
+/** Owner/manager-only wages for the whole Mon–Sun pay weeks the range touches, using the shared weekly payroll rule; tips separate. */
 export const reportPayroll = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => rangeSchema.parse(input))
@@ -270,24 +278,24 @@ export const reportPayroll = createServerFn({ method: "POST" })
     ]);
     if (!isOwner && !isMgr) throw new Error("Only owners and managers can view payroll.");
 
-    const first = new Date(data.from + "T12:00:00Z");
-    first.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
-    const { data: rows, error } = await sb.rpc("report_timesheets", { _from: first.toISOString().slice(0,10), _to: data.to });
+    const periodFrom = mondayOf(data.from), periodTo = addDaysKey(mondayOf(data.to), 6);
+    const { data: rows, error } = await sb.rpc("report_timesheets", { _from: periodFrom, _to: periodTo });
     if (error) throw new Error(error.message);
-    const hours = new Map<string, number>();
-    const days = new Map<string,Map<string,number>>();
+    // Exact microseconds per employee per pay week, straight from the adjusted paid segments.
+    const weeks = new Map<string, Map<string, number>>();
     for (const r of rows ?? []) {
-      if (!r.user_id) continue;
-      const perDay = days.get(r.user_id) ?? new Map<string,number>();
-      perDay.set(r.work_date,(perDay.get(r.work_date)??0)+Number(r.hours||0)*60); days.set(r.user_id,perDay);
-      if(r.work_date>=data.from) hours.set(r.user_id, (hours.get(r.user_id) ?? 0) + Number(r.hours || 0));
+      if (!r.user_id || !r.started_at || !r.ended_at) continue;
+      const perWeek = weeks.get(r.user_id) ?? new Map<string, number>();
+      const key = mondayOf(r.work_date);
+      perWeek.set(key, (perWeek.get(key) ?? 0) + Math.max(0, microsOf(r.ended_at) - microsOf(r.started_at)));
+      weeks.set(r.user_id, perWeek);
     }
 
-    const toEnd = new Date(new Date(data.to + "T00:00:00Z").getTime() + 86400000).toISOString();
+    const toEnd = new Date(new Date(periodTo + "T00:00:00Z").getTime() + 86400000).toISOString();
     const { data: tips } = await sb
       .from("tips")
       .select("employee_id, amount_cents")
-      .gte("created_at", data.from + "T00:00:00Z")
+      .gte("created_at", periodFrom + "T00:00:00Z")
       .lt("created_at", toEnd);
     const tipMap = new Map<string, number>();
     for (const t of tips ?? []) {
@@ -295,7 +303,7 @@ export const reportPayroll = createServerFn({ method: "POST" })
       tipMap.set(t.employee_id, (tipMap.get(t.employee_id) ?? 0) + (t.amount_cents ?? 0));
     }
 
-    const ids = [...new Set([...hours.keys(), ...tipMap.keys()])];
+    const ids = [...new Set([...weeks.keys(), ...tipMap.keys()])];
     if (!ids.length) return [];
     const {data:tenant}=await context.supabase.rpc("current_tenant_id");
     if(!tenant) throw new Error("Business not found");
@@ -306,18 +314,26 @@ export const reportPayroll = createServerFn({ method: "POST" })
     return ids
       .map((id) => {
         const p = pm.get(id);
-        const h = Math.round((hours.get(id) ?? 0) * 100) / 100;
         const rate = p?.hourly_rate_cents ?? null;
-        const paid=payrollForRange([...(days.get(id)??[])].map(([day,minutes])=>({day,minutes})),data.from,data.to,rate??0);
+        const list: PayrollWeek[] = [...(weeks.get(id) ?? [])].sort(([a], [b]) => a.localeCompare(b)).map(([week, us]) => {
+          const e = payrollEntry(us, rate);
+          return { week_start: week, week_end: addDaysKey(week, 6), exact_hours: e.exactUs / HOUR_US, regular_hours: e.regularHundredths / 100, overtime_hours: e.overtimeHundredths / 100, gross_cents: e.expectedCents ?? 0 };
+        });
+        const sum = (f: (w: PayrollWeek) => number) => list.reduce((t, w) => t + f(w), 0);
+        const regular = Math.round(sum((w) => w.regular_hours) * 100) / 100, overtime = Math.round(sum((w) => w.overtime_hours) * 100) / 100;
         return {
           employee_id: id,
           full_name: p?.full_name ?? "Unknown",
-          hours: h,
-          regular_hours: paid.regularMin/60,
-          overtime_hours: paid.overtimeMin/60,
+          hours: sum((w) => w.exact_hours),
+          regular_hours: regular,
+          overtime_hours: overtime,
+          payroll_hours: Math.round((regular + overtime) * 100) / 100,
           hourly_rate_cents: rate,
-          gross_cents: paid.cents,
+          gross_cents: sum((w) => w.gross_cents),
           tips_cents: tipMap.get(id) ?? 0,
+          period_from: periodFrom,
+          period_to: periodTo,
+          weeks: list,
         };
       })
       .sort((a, b) => a.full_name.localeCompare(b.full_name));

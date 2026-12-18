@@ -10,9 +10,10 @@ import { dailyIntervalMinutes } from "@/lib/clock-totals";
 import { zonedToUTCISO } from "@/lib/tz";
 import { visiblePayRates } from "@/lib/pay-rates.functions";
 import { dollars, weeklyPay } from "@/lib/pay-calc";
-import { buildPayPeriod, computeTotals, hours2, type PayGroup } from "@/lib/pay-period";
+import { computeTotals, hours2 } from "@/lib/pay-period";
+import { buildPayrollWeek, clockText, hundredthsText, payrollWeekTotals, HOUR_US, type WeekEmployee } from "@/lib/payroll-week";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueries } from "@tanstack/react-query";
 import { myCapabilities } from "@/lib/entities.functions";
 import { useServerFn } from "@tanstack/react-start";
@@ -39,6 +40,11 @@ export const Route = createFileRoute("/_authenticated/timesheet")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  // Optional: open on a given day (yyyy-MM-dd), used by the payroll summary's review links.
+  validateSearch: (search: Record<string, unknown>): { day?: string } => {
+    const day = search["day"];
+    return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? { day } : {};
+  },
   component: TimesheetPage,
 });
 
@@ -62,7 +68,11 @@ type Issue = "No-Show" | "Missing punch" | "Late" | "Clocked in" | "Repeated" | 
 function TimesheetPage() {
   const tz = useBusinessTz();
   const t = useT();
-  const [day, setDay] = useState(() => startOfDay(new Date()));
+  const { day: dayParam } = Route.useSearch();
+  const [day, setDay] = useState(() => {
+    const [y, m, d] = (dayParam ?? "").split("-").map(Number);
+    return y && m && d ? new Date(y, m - 1, d) : startOfDay(new Date());
+  });
   const [view, setView] = useState<"day" | "week">("day");
   const [correction,setCorrection]=useState<{employeeId?:string;jobId?:string|null}|null>(null);
   const [line,setLine]=useState<DailyRow|null>(null);
@@ -230,7 +240,7 @@ function TimesheetPage() {
                 ))}
               </tbody>
             </table>
-            {rates && <p className="px-4 py-2 text-xs text-muted-foreground border-t border-border/40">{t("Earned = hourly rate, with 1.5× for hours over 40 in the week (Mon–Sun). Tips not included.")}</p>}
+            {rates && <p className="px-4 py-2 text-xs text-muted-foreground border-t border-border/40">{t("Earned = hourly rate, with 1.5× for hours over 40 in the week (Mon–Sun). Tips not included.")} {t("Daily amounts are estimates; payroll is calculated once on the week's total.")}</p>}
           </section>
         )}
 
@@ -364,7 +374,7 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
   const results = useQueries({ queries: days.map((d) => dayQuery(fn, d)) });
   const rates = usePayRates();
   const loading = results.some((r) => r.isLoading);
-  const all = useMemo(() => buildPayPeriod(results.map((r) => r.data), rates),
+  const all = useMemo(() => buildPayrollWeek(results.map((r) => r.data), rates),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [results.map((r) => r.dataUpdatedAt).join(","), rates]);
   const list = who === "all" ? all : all.filter((g) => g.id === who);
@@ -373,13 +383,13 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
   const allOpen = list.length > 0 && list.every((g) => open.has(g.id));
   const rateText = (c: number | null) => (c ? `${dollars(c)}/${tt("hr")}` : "—");
   const cardText = (n: number) => `${n} ${tt(n === 1 ? "time card" : "time cards")}`;
-  const lineTime = (l: PayGroup["lines"][number]) => (l.arrived_at ? `${time(l.arrived_at)} – ${l.left_at ? time(l.left_at) : tt("now")}` : "--");
-  const sum = (f: (g: PayGroup) => number) => list.reduce((s, g) => s + f(g), 0);
-  const priced = list.some((g) => g.cents != null);
+  const lineTime = (l: WeekEmployee["lines"][number]) => (l.arrived_at ? `${time(l.arrived_at)} – ${l.left_at ? time(l.left_at) : tt("now")}` : "--");
+  const totals = payrollWeekTotals(list);
+  const lineName = (l: WeekEmployee["lines"][number]) => (l.kind === "drive" ? `${tt("Paid drive time")}${l.property ? ` (${l.property})` : ""}` : l.kind === "other" ? tt("Other paid time") : l.kind === "unscheduled" ? tt("Unscheduled work") : `${l.client}${l.property ? ` · ${l.property}` : ""}`);
   // Tapping unscheduled time opens the same line editor as the day view, ready to pick the job.
   const [fix, setFix] = useState<{ row: DailyRow; dayKey: string; from: string; to: string } | null>(null);
   const [more, setMore] = useState<{ employeeId: string; from: string; to: string } | null>(null);
-  const openFix = (g: PayGroup, l: PayGroup["lines"][number]) => {
+  const openFix = (g: WeekEmployee, l: WeekEmployee["lines"][number]) => {
     if (!l.unscheduled) return;
     const d = days[l.dayIndex];
     const dayKey = format(d, "yyyy-MM-dd");
@@ -395,18 +405,17 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
   };
 
   const download = () => {
-    const head = ["Employee", "Date", "Cleaning", "Wage rate", "Time card", "Scheduled hours", "Total paid hours"];
+    const head = ["Employee", "Date", "Cleaning", "Wage rate", "Time card", "Scheduled hours", "Actual time (h:mm:ss)", "Actual hours", "Regular payroll hours", "Overtime payroll hours", "Total payroll hours"];
     if (rates) head.push("Est. wages");
     const lines = [head.join(",")];
     for (const g of list) {
       for (const l of g.lines) {
-        const row = [g.name, format(days[l.dayIndex], "EEE MM/dd"), l.other ? "Drive / other work" : `${l.client}${l.property ? ` · ${l.property}` : ""}`,
-          g.rateCents ? (g.rateCents / 100).toFixed(2) : "", lineTime(l), hours2(l.scheduledMin), hours2(l.paidMin)];
-        if (rates) row.push(l.cents != null ? (l.cents / 100).toFixed(2) : "");
-        lines.push(row.map(csvCell).join(","));
+        lines.push([g.name, format(days[l.dayIndex], "EEE MM/dd"), lineName(l), g.rateCents ? (g.rateCents / 100).toFixed(2) : "", lineTime(l),
+          hours2(l.scheduledMin), clockText(l.paidUs), (l.paidUs / HOUR_US).toFixed(4), "", "", "", ...(rates ? [""] : [])].map(csvCell).join(","));
       }
-      const tot = [g.name, "Total", "", "", cardText(g.timeCards), hours2(g.scheduledMin), hours2(g.paidMin)];
-      if (rates) tot.push(g.cents != null ? (g.cents / 100).toFixed(2) : "");
+      const tot = [g.name, "Total", "", "", cardText(g.timeCards), hours2(g.scheduledMin), clockText(g.entry.exactUs), (g.entry.exactUs / HOUR_US).toFixed(4),
+        hundredthsText(g.entry.regularHundredths), hundredthsText(g.entry.overtimeHundredths), hundredthsText(g.entry.totalHundredths)];
+      if (rates) tot.push(g.entry.expectedCents != null ? (g.entry.expectedCents / 100).toFixed(2) : "");
       lines.push(tot.map(csvCell).join(","));
     }
     const a = document.createElement("a");
@@ -428,6 +437,7 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
         <span className="text-sm font-medium ml-2">{format(start, "MMM d", dateLocaleOpts())} – {format(addDays(start, 6), "MMM d, yyyy", dateLocaleOpts())}</span>
         {picker}
         <span className="ml-auto flex gap-2">
+          {isMgr && <Button variant="outline" size="sm" asChild><Link to="/payroll-summary" search={{ week: format(start, "yyyy-MM-dd") }}>{tt("Payroll Summary")}</Link></Button>}
           {list.length > 0 && <Button variant="ghost" size="sm" onClick={() => setOpen(allOpen ? new Set() : new Set(list.map((g) => g.id)))}>{tt(allOpen ? "Collapse all" : "Expand all")}</Button>}
           <Button variant="outline" size="sm" onClick={download}><Download className="size-4 mr-1.5" />{tt("Download")}</Button>
         </span>
@@ -441,7 +451,7 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
               <th className="text-left px-4 py-3 font-medium">{tt("Wage rate")}</th>
               <th className="text-left px-4 py-3 font-medium">{tt("Time card")}</th>
               <th className="text-right px-4 py-3 font-medium">{tt("Scheduled hrs")}</th>
-              <th className="text-right px-4 py-3 font-medium">{tt("Total paid hrs")}</th>
+              <th className="text-right px-4 py-3 font-medium">{tt("Actual / payroll hrs")}</th>
               {rates && <th className="text-right px-4 py-3 font-medium">{tt("Est. wages")}</th>}
             </tr>
           </thead>
@@ -463,10 +473,14 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
                     <td className="px-4 py-3">{rateText(g.rateCents)}</td>
                     <td className="px-4 py-3 font-semibold">{cardText(g.timeCards)}</td>
                     <td className="px-4 py-3 text-right font-semibold">{hours2(g.scheduledMin)}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{hours2(g.paidMin)}</td>
+                    <td className="px-4 py-3 text-right font-semibold">
+                      {hundredthsText(g.entry.totalHundredths)}
+                      <div className="text-xs font-normal text-muted-foreground">{clockText(g.entry.exactUs)} {tt("actual")}</div>
+                      {g.entry.overtimeHundredths > 0 && <div className="text-xs font-normal text-muted-foreground">{hundredthsText(g.entry.overtimeHundredths)} {tt("overtime hrs")}</div>}
+                    </td>
                     {rates && (
                       <td className="px-4 py-3 text-right font-semibold">
-                        {g.cents != null ? <>{dollars(g.cents)}{g.overtimeMin > 0 && <div className="text-xs font-normal text-muted-foreground">{hours2(g.overtimeMin)} {tt("overtime hrs")}</div>}</> : <span className="text-xs font-normal text-muted-foreground">{tt("No rate set")}</span>}
+                        {g.entry.expectedCents != null ? dollars(g.entry.expectedCents) : <span className="text-xs font-normal text-muted-foreground">{tt("No rate set")}</span>}
                       </td>
                     )}
                   </tr>
@@ -481,7 +495,7 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
                           <div className="font-medium">{tt("Unscheduled work")}</div>
                           {l.property && <div className="text-xs text-muted-foreground truncate max-w-[220px]">{l.property}</div>}
                           {tappable && <div className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand"><Plus className="size-3.5" />{tt("Tap to add the job")}</div>}
-                        </> : l.other ? <span className="text-muted-foreground">{tt("Drive / other work")}</span> : <>
+                        </> : l.kind !== "cleaning" ? <span className="text-muted-foreground">{lineName(l)}</span> : <>
                           <div className="font-medium">{l.client}</div>
                           {l.property && <div className="text-xs text-muted-foreground truncate max-w-[220px]">{l.property}</div>}
                         </>}
@@ -489,8 +503,8 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
                       <td className="px-4 py-3">{rateText(g.rateCents)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{lineTime(l)}</td>
                       <td className="px-4 py-3 text-right">{l.scheduledMin ? hours2(l.scheduledMin) : "--"}</td>
-                      <td className="px-4 py-3 text-right">{hours2(l.paidMin)}</td>
-                      {rates && <td className="px-4 py-3 text-right">{l.cents != null ? dollars(l.cents) : "—"}</td>}
+                      <td className="px-4 py-3 text-right">{clockText(l.paidUs)}<div className="text-xs text-muted-foreground">{(l.paidUs / HOUR_US).toFixed(2)} {tt("hrs")}</div></td>
+                      {rates && <td className="px-4 py-3" />}
                     </tr>
                     );
                   })}
@@ -502,17 +516,18 @@ function WeekView({ day, who, isMgr, picker, time, onBack, onPickDay, setDay }: 
             <tfoot className="tabular-nums border-t-2 border-border">
               <tr className="font-semibold">
                 <td className="px-4 py-3" colSpan={3}>{tt("Totals")}</td>
-                <td className="px-4 py-3">{cardText(sum((g) => g.timeCards))}</td>
-                <td className="px-4 py-3 text-right">{hours2(sum((g) => g.scheduledMin))}</td>
-                <td className="px-4 py-3 text-right">{hours2(sum((g) => g.paidMin))}</td>
-                {rates && <td className="px-4 py-3 text-right">{priced ? dollars(sum((g) => g.cents ?? 0)) : "—"}</td>}
+                <td className="px-4 py-3">{cardText(totals.timeCards)}</td>
+                <td className="px-4 py-3 text-right">{hours2(totals.scheduledMin)}</td>
+                <td className="px-4 py-3 text-right">{hundredthsText(totals.totalHundredths)}<div className="text-xs font-normal text-muted-foreground">{clockText(totals.exactUs)} {tt("actual")}</div></td>
+                {rates && <td className="px-4 py-3 text-right">{totals.priced ? dollars(totals.expectedCents) : "—"}</td>}
               </tr>
             </tfoot>
           )}
         </table>
       </div>
       <p className="text-xs text-muted-foreground">{tt("Tap a name to show or hide each cleaning. Tap a date to open that day.")}</p>
-      {rates && <p className="text-xs text-muted-foreground">{tt("Earned = hourly rate, with 1.5× for hours over 40 in the week (Mon–Sun). Tips not included.")}</p>}
+      <p className="text-xs text-muted-foreground">{tt("Each line shows the exact time recorded. Payroll hours are the week's exact total rounded up once to the next hundredth of an hour; paid drive time is listed on its own line and included.")}</p>
+      {rates && <p className="text-xs text-muted-foreground">{tt("Est. wages = payroll hours × hourly rate, with 1.5× for hours over 40 in the week (Mon–Sun). Tips not included.")}</p>}
       {isMgr && <p className="text-xs text-muted-foreground">{tt("Tap an Unscheduled work line to add the job. Hours go on that job's draft invoice when it bills by the hour.")}</p>}
       {fix && <TimesheetLineDialog key={fix.row.key} row={fix.row} dayKey={fix.dayKey} from={fix.from} to={fix.to} onClose={() => setFix(null)}
         onMoreCorrections={() => { setMore({ employeeId: fix.row.employee_id, from: fix.from, to: fix.to }); setFix(null); }} />}

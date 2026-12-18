@@ -16,7 +16,7 @@ import { LanguageSetupDialog } from "@/components/language-setup-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { setSidebarCollapsed, useSidebarCollapsed } from "@/lib/sidebar-preference";
 import wrrcLogo from "@/assets/wrrc-logo.png.asset.json";
-import { FlaskConical } from "lucide-react";
+import { Calculator, FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import { enterPracticeMode } from "@/lib/practice.functions";
 import { switchToPractice, usePracticeMode } from "@/lib/practice-mode";
@@ -28,6 +28,7 @@ const OWNER_NAV = [
   { to: "/calendar", label: "Schedule", icon: Calendar },
   { to: "/training", label: "Cleaner training", icon: GraduationCap },
   { to: "/timesheet", label: "Timesheet", icon: Timer },
+  { to: "/payroll-summary", label: "Payroll Summary", icon: Calculator },
   { to: "/tips", label: "Tips", icon: HandCoins },
   { to: "/messages", label: "Messages", icon: MessageSquare },
   { to: "/client-chat", label: "Client chat", icon: MessageSquare },
