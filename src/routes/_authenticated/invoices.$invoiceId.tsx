@@ -1,4 +1,5 @@
 import { invoicePayUrl } from "@/lib/invoice-pay-link";
+import { practiceModeActive } from "@/lib/practice-mode";
 import { supabase } from "@/integrations/supabase/client";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -490,7 +491,7 @@ function InvoiceDetailPage() {
                   setSending(true);
                   try {
                     await sendFn({ data: { id: inv.id, to_email: sendTo.trim() } });
-                    toast.success("Invoice sent"); setSendOpen(false); refresh();
+                    toast.success(practiceModeActive() ? "Practice Mode: invoice marked as sent. The email was kept as a preview and not sent." : "Invoice sent"); setSendOpen(false); refresh();
                   } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
                   finally { setSending(false); }
                 }}
