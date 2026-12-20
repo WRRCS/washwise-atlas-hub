@@ -15,7 +15,7 @@ type ClockAction = "start_work" | "start_lunch" | "end_lunch" | "clock_out";
 const BIG = "h-auto min-h-[52px] w-full whitespace-normal text-base font-semibold justify-center";
 
 /** My Clock: separate Workday and Lunch sections; the only clock-out control on a screen. */
-export function EmployeeClockControls({ endOfDayOnly = false }: { endOfDayOnly?: boolean }) {
+export function EmployeeClockControls({ endOfDayOnly = false, compact = false }: { endOfDayOnly?: boolean; compact?: boolean }) {
   const getShift = useServerFn(getMyShift);
   const action = useServerFn(employeeClockAction);
   const qc = useQueryClient();
@@ -55,8 +55,9 @@ export function EmployeeClockControls({ endOfDayOnly = false }: { endOfDayOnly?:
   const time = (iso: string) => new Date(iso).toLocaleTimeString(lang === "uk" ? "uk-UA" : "en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Los_Angeles" });
   const label = (s: string) => (busy ? t("Saving…") : t(s));
   const status = q.isLoading ? t("Loading clock…") : q.error ? t("Clock unavailable") : shift ? <><strong className={shift.kind === "lunch" ? "text-accent-foreground" : ""}>{t(shift.kind === "lunch" ? "On unpaid lunch" : shift.on_site_since ? "On site" : shift.kind === "work" ? "Unscheduled work" : "Drive / other")}</strong><span className="text-muted-foreground"> · {t("since")} {time(shift.kind === "lunch" ? shift.started_at : shift.on_site_since ?? shift.last_left_at ?? shift.started_at)}</span>{shift.kind === "work" && <div className="text-muted-foreground break-words">{shift.description}</div>}</> : t("Clocked out");
+  const buttonSize = compact ? "h-auto min-h-11 w-full whitespace-normal text-sm font-semibold justify-center px-2 py-2 leading-snug" : BIG;
   const clockOutButton = canClockOutForDay(shift) && !q.isLoading && !q.error ? (
-    <Button variant="outline" className={`${BIG} border-destructive text-destructive hover:bg-destructive/5`} disabled={off} onClick={() => setConfirmOut(true)}><LogOut className="size-5 shrink-0" />{t("Clock out for the day")}</Button>
+    <Button variant="outline" className={`${buttonSize} border-destructive text-destructive hover:bg-destructive/5`} disabled={off} onClick={() => setConfirmOut(true)}><LogOut className="size-5 shrink-0" />{t("Clock out for the day")}</Button>
   ) : null;
   const confirmDialog = (
     <Dialog open={confirmOut} onOpenChange={v => { if (!busy) setConfirmOut(v); }}>
@@ -82,28 +83,30 @@ export function EmployeeClockControls({ endOfDayOnly = false }: { endOfDayOnly?:
   }
 
   return (
-    <section aria-label={t("Employee clock")} className="mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <h2 className="text-lg font-semibold">{t("My clock")}</h2>
-      <div role="status" aria-live="polite" className="mt-1 text-sm">{status}</div>
+    <section aria-label={t("Employee clock")} className={compact ? "min-w-0 grid grid-cols-2 content-start gap-2 rounded-xl border border-border bg-card p-3" : "mb-6 rounded-2xl border border-border bg-card p-4 sm:p-5"}>
+      <div className={compact ? "col-span-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 min-w-0" : ""}>
+        <h2 className={compact ? "text-sm font-semibold" : "text-lg font-semibold"}>{t("My clock")}</h2>
+        <div role="status" aria-live="polite" className={compact ? "text-xs min-w-0 break-words" : "mt-1 text-sm"}>{status}</div>
+      </div>
 
       {!q.isLoading && !q.error && !shift && (
-        <div className="mt-5">
+        <div className={compact ? "col-span-2" : "mt-5"}>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("Workday")}</h3>
-          <Button className={BIG} disabled={off} onClick={() => { setDescription(""); setOpen(true); }}><Clock className="size-5 shrink-0" />{t("Clock in without a scheduled job")}</Button>
+          <Button className={buttonSize} disabled={off} onClick={() => { setDescription(""); setOpen(true); }}><Clock className="size-5 shrink-0" />{t("Clock in without a scheduled job")}</Button>
         </div>
       )}
 
       {shift && (
         <>
-          <div className="mt-6 border-t border-border pt-5">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("Lunch")}</h3>
+          <div className={compact ? "min-w-0 flex flex-col" : "mt-6 border-t border-border pt-5"}>
+            <h3 className={compact ? "sr-only" : "mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"}>{t("Lunch")}</h3>
             {shift.kind === "lunch"
-              ? <Button className={BIG} disabled={off} onClick={() => run("end_lunch")}><Play className="size-5 shrink-0" />{label("End lunch / Resume work")}</Button>
-              : <Button variant="outline" className={BIG} disabled={off} onClick={() => run("start_lunch")}><Coffee className="size-5 shrink-0" />{label("Start unpaid lunch")}</Button>}
+              ? <Button className={`${buttonSize} ${compact ? "flex-1" : ""}`} disabled={off} onClick={() => run("end_lunch")}><Play className="size-5 shrink-0" />{label("End lunch / Resume work")}</Button>
+              : <Button variant="outline" className={`${buttonSize} ${compact ? "flex-1" : ""}`} disabled={off} onClick={() => run("start_lunch")}><Coffee className="size-5 shrink-0" />{label("Start unpaid lunch")}</Button>}
           </div>
           {clockOutButton && (
-            <div className="mt-8 border-t border-border pt-5">
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("End workday")}</h3>
+            <div className={compact ? "min-w-0 flex [&>button]:flex-1" : "mt-8 border-t border-border pt-5"}>
+              <h3 className={compact ? "sr-only" : "mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"}>{t("End workday")}</h3>
               {clockOutButton}
             </div>
           )}

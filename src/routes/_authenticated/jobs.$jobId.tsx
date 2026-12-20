@@ -33,7 +33,7 @@ import { JobGpsMap } from "@/components/job-gps-map";
 import { format } from "date-fns";
 import { useBusinessTz } from "@/hooks/use-business-tz";
 import { dayKeyTZ, hourMinuteTZ, zonedToUTCISO, fmtTimeTZ } from "@/lib/tz";
-import { Camera, Check, ImagePlus, MessageSquare, Navigation, Send, Trash2, X, Link2 } from "lucide-react";
+import { Camera, Check, ImagePlus, Navigation, Send, Trash2, X, Link2 } from "lucide-react";
 import { PhotoShareDialog } from "@/components/photo-share-dialog";
 import { usePhotoDownloads } from "@/components/photo-download-controls";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -93,32 +93,32 @@ function VisitButtons({ jobId }: { jobId: string }) {
   };
   const t = (iso: string) => new Date(iso).toLocaleTimeString(activeLocales(), { hour: "numeric", minute: "2-digit" });
   const onSite = visit && !visit.left_at;
-  if (shift?.kind === "lunch") return <EmployeeClockControls />;
+  if (shift?.kind === "lunch") return <EmployeeClockControls compact />;
   if (!shift) {
     return (
       <button disabled={busy} onClick={() => run(() => dayInFn({ data: { job_id: jobId, gps: null } }), tr("Clocked in"))}
-        className="min-h-[52px] w-full text-base font-semibold bg-brand text-brand-foreground rounded-xl px-4 py-3 hover:opacity-90 disabled:opacity-50">
+        className="min-h-11 w-full sm:w-auto text-sm font-semibold bg-brand text-brand-foreground rounded-xl px-3 py-2 hover:opacity-90 disabled:opacity-50">
         {tr("Clock in for the day")}
       </button>
     );
   }
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 items-start gap-2">
+      <div className="col-span-2 sm:col-span-1 min-w-0 flex flex-col gap-2">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Job actions")}</h3>
       {onSite ? (
         <button disabled={busy} onClick={() => run(async () => { await leaveFn({ data: { visit_id: visit!.id } }); await setStatus({ data: { id: jobId, status: "completed" } }); }, tr("Left job — drive time is counting"))}
-          className="min-h-[52px] w-full text-base font-semibold bg-accent text-accent-foreground rounded-xl px-4 py-3 hover:opacity-90 disabled:opacity-50">
+          className="min-h-11 w-full text-sm leading-snug font-semibold bg-accent text-accent-foreground rounded-xl px-3 py-2 hover:opacity-90 disabled:opacity-50">
           {tr("Leaving — start drive time")} ({tr("here since")} {t(visit!.arrived_at)})
         </button>
       ) : (
         <button disabled={busy} onClick={() => run(() => arriveFn({ data: { job_id: jobId } }), tr("Arrival time saved"))}
-          className="min-h-[52px] w-full text-base font-semibold border border-brand text-brand rounded-xl px-4 py-3 hover:bg-brand/5 disabled:opacity-50">
+          className="min-h-11 w-full text-sm leading-snug font-semibold border border-brand text-brand rounded-xl px-3 py-2 hover:bg-brand/5 disabled:opacity-50">
           {visit?.left_at ? `${tr("Arrived again")} (${tr("left")} ${t(visit.left_at)})` : tr("Arrived — start this job")}
         </button>
       )}
       </div>
-      <EmployeeClockControls />
+      <div className="col-span-2 min-w-0"><EmployeeClockControls compact /></div>
     </div>
   );
 }
@@ -153,7 +153,6 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
     queryFn: () => capsFn(),
   });
   const canMessageClient = !!(caps?.isOwner || caps?.isStaff);
-  const canSeePricing = !!(perms?.isOwner || perms?.canViewPricing);
 
   const { data: job, isLoading, error: jobError } = useQuery({
     queryKey: ["job", jobId],
@@ -228,21 +227,8 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
         title={jobApartment(job.notes) ? `${t(job.service?.name ?? "Job")} — ${t("Apt")} ${jobApartment(job.notes)}` : t(job.service?.name ?? "Job")}
         subtitle={`${jobLocation(job).display} · ${format(new Date(job.scheduled_start), "PPp", dateLocaleOpts())}`}
         action={
-          <div className="flex flex-wrap items-start gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
-            {canMessageClient && canSeePricing && job.client?.phone && (
-              <Link
-                to="/messages"
-                search={{
-                  clientId: job.client.id,
-                  phone: job.client.phone,
-                  name: [job.client.first_name, job.client.last_name].filter(Boolean).join(" ") || undefined,
-                }}
-                className="inline-flex items-center gap-1.5 text-sm border border-input rounded-lg px-3 py-2 hover:bg-clay-100"
-              >
-                <MessageSquare className="size-4" /> Message client
-              </Link>
-            )}
-            {job.status !== "canceled" && job.status !== "completed" && <div id="clock-actions" ref={el=>{if(el && window.location.hash==="#clock-actions")el.scrollIntoView({block:"center"});}}><VisitButtons jobId={jobId} /></div>}
+          <div className="flex flex-wrap items-start gap-2 [&>button]:justify-center">
+            {job.status !== "canceled" && job.status !== "completed" && <div className="w-full min-w-0" id="clock-actions" ref={el=>{if(el && window.location.hash==="#clock-actions")el.scrollIntoView({block:"center"});}}><VisitButtons jobId={jobId} /></div>}
             {canMessageClient && job.status !== "completed" && job.status !== "canceled" && (
               <button onClick={async () => {
                 if (!confirm("Mark this job complete? Its invoice is created, and anyone still clocked in on it is clocked out of the job.")) return;
