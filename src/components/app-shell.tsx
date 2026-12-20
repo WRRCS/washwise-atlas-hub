@@ -410,7 +410,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   );
 }
 
-export function PageHeader({ title, subtitle, subtitleClassName, action, back, dense }: { title: string; subtitle?: string; subtitleClassName?: string; action?: ReactNode; back?: () => void; dense?: boolean }) {
+export function PageHeader({ title, subtitle, subtitleClassName, action, back, dense, stacked }: { title: string; subtitle?: string; subtitleClassName?: string; action?: ReactNode; back?: () => void; dense?: boolean; stacked?: boolean }) {
   // Dense: full-width single toolbar row for data-heavy screens (Schedule) so the content gets the height.
   if (dense) return (
     <header className="bg-clay-50 border-b border-border/60 sticky top-0 z-10 backdrop-blur">
@@ -424,7 +424,7 @@ export function PageHeader({ title, subtitle, subtitleClassName, action, back, d
     </header>
   );
   return (
-    <header className="bg-clay-50 border-b border-border/60 sticky top-0 z-10 backdrop-blur">
+    <header className={`bg-clay-50 border-b border-border/60 ${stacked ? "relative" : "sticky top-0"} z-10 backdrop-blur`}>
       {back && (
         <div className="max-w-6xl mx-auto px-4 md:px-6 pt-3">
           <button
@@ -437,7 +437,7 @@ export function PageHeader({ title, subtitle, subtitleClassName, action, back, d
           </button>
         </div>
       )}
-      <div className={`max-w-6xl mx-auto px-6 md:px-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 ${back ? "pt-1 pb-6" : "py-6"}`}>
+      <div className={`max-w-6xl mx-auto px-6 md:px-8 flex flex-col ${stacked ? "items-stretch" : "sm:flex-row sm:items-center sm:justify-between"} gap-3 sm:gap-4 ${back ? "pt-1 pb-6" : "py-6"}`}>
         <div className="min-w-0">
           <h1 className="text-2xl font-medium tracking-tight text-balance">{title}</h1>
           {subtitle && <p className={`text-sm mt-1 ${subtitleClassName ?? "text-muted-foreground"}`}>{subtitle}</p>}

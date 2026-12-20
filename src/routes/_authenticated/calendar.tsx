@@ -1365,7 +1365,7 @@ function SchedulePage() {
           }
         }}
       >
-        <DialogContent className="max-w-4xl w-[95vw] max-h-[90vh] overflow-y-auto p-0">
+        <DialogContent className="block max-w-4xl w-[95vw] max-h-[90dvh] overflow-y-auto overflow-x-hidden overscroll-contain p-0 sm:p-0 [&>button]:z-20">
           <DialogHeader className="sr-only"><DialogTitle>{tr("Job details")}</DialogTitle></DialogHeader>
           {openJob && (
             <JobDetailView

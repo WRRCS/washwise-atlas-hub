@@ -223,11 +223,12 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
     <>
       {cancelTextDialog}
       <PageHeader
+        stacked
         back={onBack}
         title={jobApartment(job.notes) ? `${t(job.service?.name ?? "Job")} — ${t("Apt")} ${jobApartment(job.notes)}` : t(job.service?.name ?? "Job")}
         subtitle={`${jobLocation(job).display} · ${format(new Date(job.scheduled_start), "PPp", dateLocaleOpts())}`}
         action={
-          <div className="flex flex-wrap gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
+          <div className="flex flex-wrap items-start gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
             {canMessageClient && canSeePricing && job.client?.phone && (
               <Link
                 to="/messages"

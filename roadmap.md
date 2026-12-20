@@ -1,5 +1,9 @@
 # Roadmap
 
+## Opened cleaning readability (Dec 20 2026)
+- [x] Restore normal full-window vertical scrolling, title/address above actions, non-stretched controls and reachable Close in Schedule; keep all cleaning data and permissions unchanged.
+- [x] Read-only check as Leslie Walker at 1280×800, 890×782 and 390×844: title, address, notes, Location tab, scrolling and Close pass without horizontal overflow. Physical MacBook/iPhone not tested; awaits publication for wrrcs.com.
+
 ## QuickBooks payroll summary (Dec 17 2026)
 - [x] Approved weekly Mon–Sun payroll; regular/OT rounded UP once, punches/rates unchanged.
 - [x] Shared weekly calculation, separate appointment/drive/other lines, review flags, admin-only summary and CSV/print added.
