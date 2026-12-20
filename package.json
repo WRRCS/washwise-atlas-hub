@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "check": "bun run typecheck && bun run lint && bun run build",
     "test": "vitest run",
+    "test:cleaning-details": "mkdir -p /tmp/browser/cleaning-details && cp tests/browser/cleaning-details/check.py /tmp/browser/cleaning-details/check.py && python3 /tmp/browser/cleaning-details/check.py --prove-regression",
     "test:e2e": "playwright test"
   },
   "dependencies": {

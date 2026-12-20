@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Opened cleaning readability (Dec 20 2026)
+- [x] Saved repeatable cleaning-details browser suite: 1280×800, 890×782, 390×844 and 320×568 pass as Leslie Walker; title/date/address, notes, tabs, wheel scrolling, Close/Back and direct in-progress page checked. Browser-only negative controls reject stretched grid and sticky header; 498 unit tests pass. No real appointment or clock changes.
 - [x] Restore normal full-window vertical scrolling, title/address above actions, non-stretched controls and reachable Close in Schedule; keep all cleaning data and permissions unchanged.
 - [x] Read-only check as Leslie Walker at 1280×800, 890×782 and 390×844: title, address, notes, Location tab, scrolling and Close pass without horizontal overflow. Physical MacBook/iPhone not tested; awaits publication for wrrcs.com.
 

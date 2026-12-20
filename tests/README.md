@@ -10,6 +10,10 @@ bun run test
 
 Location: `tests/unit/**/*.test.ts`. Fast, no browser, no network. Add pure-function tests here.
 
+## Cleaning details responsive browser regression
+
+`bun run test:cleaning-details` checks the real Schedule cleaning window at desktop, MacBook and two phone sizes. It requires a fresh, authorized one-time Leslie Walker session and fails rather than skipping if the session or read-only fixtures are unavailable. It also verifies the checks detect the original stretched-grid and sticky-header regressions. See [the suite instructions](browser/cleaning-details/README.md) for sign-in, fixtures and coverage. This sandbox Python suite is separate from `test:e2e` and makes no saved changes.
+
 ## End-to-end (Playwright)
 
 Install browsers once:
