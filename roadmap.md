@@ -1,6 +1,8 @@
 # Roadmap
 
 ## Opened cleaning readability (Dec 20 2026)
+- [x] Re-ran saved four-size cleaning-details checks after compact button changes as Leslie Walker: title/address, notes, tabs, full scrolling and Close/Back pass; 498 unit tests and typecheck pass. No records or permissions changed. Physical devices and publication remain separate.
+- [ ] Active arrival/lunch/clock-out visual check: Leslie Walker is clocked out; browser-local clock simulation did not render the active controls. Do not start a real clock just for testing. Verify when Leslie has an authorized active workday; physical-device check still outstanding.
 - [x] Saved repeatable cleaning-details browser suite: 1280×800, 890×782, 390×844 and 320×568 pass as Leslie Walker; title/date/address, notes, tabs, wheel scrolling, Close/Back and direct in-progress page checked. Browser-only negative controls reject stretched grid and sticky header; 498 unit tests pass. No real appointment or clock changes.
 - [x] Restore normal full-window vertical scrolling, title/address above actions, non-stretched controls and reachable Close in Schedule; keep all cleaning data and permissions unchanged.
 - [x] Read-only check as Leslie Walker at 1280×800, 890×782 and 390×844: title, address, notes, Location tab, scrolling and Close pass without horizontal overflow. Physical MacBook/iPhone not tested; awaits publication for wrrcs.com.
