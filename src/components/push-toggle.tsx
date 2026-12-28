@@ -21,6 +21,7 @@ import {
   getCurrentEndpoint,
   setMessagingOwner,
 } from "@/lib/push-client";
+import { PUSH_RESTORED_EVENT, setPushTurnedOff } from "@/lib/push-restore";
 
 type Props = {
   /**
@@ -69,6 +70,8 @@ export function PushToggle({ mode, className }: Props) {
     finally {setReady(true);}
   }
   useEffect(()=>{setReady(false);void recheck();},[userId,mode]);
+  // Alerts reconnected in the background: show the up-to-date state.
+  useEffect(()=>{const on=()=>{void recheck();};window.addEventListener(PUSH_RESTORED_EVENT,on);return()=>window.removeEventListener(PUSH_RESTORED_EVENT,on);},[userId,mode]);
 
   async function enable() {
     setBusy(true);
@@ -94,6 +97,7 @@ export function PushToggle({ mode, className }: Props) {
         await saveFn({ data: payload });
         const check=await checkFn({data:{endpoint:payload.endpoint}});
         await setMessagingOwner(check.userId);
+        setPushTurnedOff(check.userId, false);
       }
       setSubscribed(true);
       setDetail("Registration saved · permission granted · phone display unverified");
@@ -118,6 +122,8 @@ export function PushToggle({ mode, className }: Props) {
         }
       }
       await unsubscribeFromPush();
+      // Remembered so automatic reconnection leaves this device off until they enable it again.
+      if (mode === "app" && userId) setPushTurnedOff(userId, true);
       setSubscribed(false);
       setDetail("Not registered on this device");
       toast.success(t("Notifications disabled"));

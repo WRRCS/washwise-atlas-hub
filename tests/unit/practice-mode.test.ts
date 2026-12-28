@@ -102,6 +102,6 @@ describe("Practice Mode send and payment blocks stay wired in", () => {
     const root = read("src/routes/__root.tsx");
     expect(root).toContain("if (!practiceHop) void import('@/lib/push-client')");
     const push = read("src/lib/push-client.ts");
-    expect(push.match(/practiceModeActive\(\)/g)?.length).toBe(3);
+    expect(push.match(/practiceModeActive\(\)/g)?.length).toBe(4);
   });
 });

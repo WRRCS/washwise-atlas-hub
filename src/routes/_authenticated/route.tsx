@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { PhotoOutboxSender } from "@/components/photo-outbox-sender";
+import { PushAutoRestore } from "@/components/push-auto-restore";
 import { DunningBanner } from "@/components/DunningBanner";
 import { useQuery } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
@@ -122,6 +123,7 @@ function useSubscriptionStatus() {
 }
 
 function RouteComponent() {
+  const { user } = Route.useRouteContext();
   const isOnboarding = typeof window !== "undefined" && window.location.pathname.startsWith(ONBOARDING_PATH);
   const { data: gate } = useSubscriptionStatus();
 
@@ -132,6 +134,7 @@ function RouteComponent() {
     <>
       <DunningBanner status={gate?.subscription_status ?? null} />
       <PhotoOutboxSender />
+      <PushAutoRestore userId={user.id} />
       <AppShell>
         <Outlet />
       </AppShell>

@@ -129,3 +129,51 @@ export async function setMessagingOwner(userId:string|null) {
   });
   if(userId)localStorage.setItem('wrrcs-push-owner',userId);else localStorage.removeItem('wrrcs-push-owner');
 }
+
+type RestoreApi = {
+  vapidKey: () => Promise<string>;
+  /** True when the server holds this alert address for the signed-in person. */
+  isSaved: (endpoint: string) => Promise<boolean>;
+  save: (payload: SubscriptionPayload) => Promise<unknown>;
+};
+
+/**
+ * Reconnects this device's alerts for the signed-in person when the phone already allows them
+ * but the saved address is missing or was dropped. Never prompts for permission.
+ */
+export async function restorePushRegistration(userId: string, api: RestoreApi): Promise<"skipped" | "ok" | "restored"> {
+  const { shouldRestorePush, pushTurnedOff } = await import("@/lib/push-restore");
+  const supported = pushSupported();
+  if (!shouldRestorePush({
+    supported,
+    framed: supported && window.top !== window.self,
+    practice: practiceModeActive(),
+    permission: supported ? Notification.permission : "default",
+    turnedOff: pushTurnedOff(userId),
+  })) return "skipped";
+  const reg = await registerSw();
+  let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    if (await api.isSaved(sub.endpoint)) {
+      if (localStorage.getItem("wrrcs-push-owner") !== userId) await setMessagingOwner(userId);
+      return "ok";
+    }
+    // The server no longer holds this address (it was reported dead, or it belonged to
+    // another account): a dead address cannot be revived, so a fresh one is requested.
+    await sub.unsubscribe();
+  }
+  const key = urlBase64ToUint8Array(await api.vapidKey());
+  sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: key.buffer.slice(key.byteOffset, key.byteOffset + key.byteLength) as ArrayBuffer,
+  });
+  await api.save({
+    endpoint: sub.endpoint,
+    p256dh: bufToBase64Url(sub.getKey("p256dh")),
+    auth: bufToBase64Url(sub.getKey("auth")),
+    user_agent: navigator.userAgent,
+    device_id: getPushDeviceId(),
+  });
+  await setMessagingOwner(userId);
+  return "restored";
+}
