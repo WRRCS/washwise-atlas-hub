@@ -27,7 +27,7 @@
 - Cleaner action reminders reuse the private-secret push scheduler and arrival handlers; opt-in settings, unique occurrence/action keys, at-most-once claims and fresh pre-send checks prevent stale or duplicate alerts.
 - Employee reminders: rollout_all = all active employee accounts at send time; claim_employee_reminder rechecks role/eligibility, so owners and archived staff are excluded.
 - Offline registration keeps root scope while Web Push uses a distinct messaging scope and verified browser registration; signed-in ownership checks and sign-out cleanup prevent worker replacement and shared-device identity reuse.
-- PushAutoRestore re-registers Web Push on app open only when shouldRestorePush allows (permission already granted, no per-user turn-off marker, not Practice/framed); a server-missing endpoint is replaced, never re-saved, so dead addresses cannot loop.
+- PushAutoRestore re-registers Web Push on app open only via shouldRestorePush (already-granted permission, no turn-off marker); server-missing endpoints are replaced, never re-saved.
 - Admin desktop density is scoped through admin-layout and shared CSS sizing tokens; keep mobile employee typography unchanged and preserve schedule drag/drop handlers.
 - Week-grid columns live only in .schedule-row CSS tokens (no inline templates/row min-w); desktop minmax(0,1fr), narrow screens keep minimums with overflow arrows, min-width:0 children in a bounded .schedule-scroll so Sunday stays visible.
 - Sidebar collapse is a per-device browser preference read through a useSyncExternalStore module store (server snapshot expanded), because AppShell remounts per page and must not flash or re-expand on navigation.
