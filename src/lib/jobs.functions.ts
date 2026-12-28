@@ -499,12 +499,26 @@ export const publishSchedule = createServerFn({ method: "POST" })
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    // Noted before publishing so the team's SCHEDULE CHANGE email and text cover exactly these cleanings.
+    const { draftJobIds, announceScheduleChange } = await import("@/lib/schedule-change.server");
+    const draftIds = data.notify === "none" ? [] : await draftJobIds(context.supabase, data.from, data.to);
     const { data: res, error } = await context.supabase.rpc("publish_schedule" as never, {
       _from: data.from, _to: data.to, _notify: data.notify, _client_channel: data.client_channel,
     } as never);
     if (error) throw new Error(error.message);
     const r = (res ?? {}) as { count?: number; drafts?: number };
-    return { count: r.count ?? 0, drafts: r.drafts ?? 0 };
+    let notice: import("@/lib/schedule-change").ScheduleChangeOutcome | null = null;
+    if (r.count && draftIds.length) {
+      try {
+        const { data: prof } = await context.supabase.from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();
+        if (prof?.tenant_id) notice = await announceScheduleChange({ tenantId: prof.tenant_id, actorId: context.userId, notify: data.notify, jobIds: draftIds });
+      } catch (e) {
+        // The schedule is already published; a messaging problem must not report the publish as failed.
+        console.error("Schedule change messages failed", e);
+        notice = { texted: [], emailed: [], missed: [{ name: "the team", reason: "messages could not be sent" }] };
+      }
+    }
+    return { count: r.count ?? 0, drafts: r.drafts ?? 0, notice };
   });
 
 export const listUnavailability = createServerFn({ method: "POST" })

@@ -12,6 +12,7 @@ import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { SendClientScheduleButton } from "@/components/send-client-schedule-dialog";
 import { listJobs, createJob, checkConflicts, moveJob, publishSchedule, listUnavailability, deleteJob, duplicateJobToEmployee, closeJobs, setCleanerHours, moveCleanerToDay, changeJobClient, updateJobAssignees, type CleanerHoursResult } from "@/lib/jobs.functions";
 import { shiftByDaysKeepTime, daysBetweenKeys } from "@/lib/schedule-publish";
+import { scheduleChangeNote } from "@/lib/schedule-change";
 import { withOwnHours, needsSplitChoice } from "@/lib/cleaner-hours";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CheckCircle2 } from "lucide-react";
@@ -448,6 +449,8 @@ function SchedulePage() {
       toast.success(r.count
         ? `Published ${r.count} shift${r.count === 1 ? "" : "s"}${r.drafts ? ` · ${r.drafts} client message draft${r.drafts === 1 ? "" : "s"} ready to review` : ""}`
         : "Nothing new to publish");
+      const note = scheduleChangeNote(r.notice);
+      if (note) toast.message("SCHEDULE CHANGE messages", { description: note, duration: 15000 });
     },
   });
 
@@ -661,12 +664,13 @@ function SchedulePage() {
                     <div className="space-y-4 text-sm">
                       <p className="text-xs text-muted-foreground">Publishing only tells your team. Clients are never notified — use Send schedule to clients when you're ready.</p>
                       <div className="space-y-2">
-                        <Label>Notify employees</Label>
+                        <Label>Send a "SCHEDULE CHANGE" email and text to</Label>
                         {([["impacted","Only people on these shifts"],["everyone","Everyone on the team"],["none","No one"]] as const).map(([v,l]) => (
                           <label key={v} className="flex items-center gap-2 cursor-pointer">
                             <input type="radio" name="pubNotify" checked={pubNotify === v} onChange={() => setPubNotify(v)} /> {l}
                           </label>
                         ))}
+                        <p className="text-xs text-muted-foreground">Each person gets one email, one text and a phone alert. Text messages are billed by your texting service.</p>
                       </div>
                     </div>
                     <DialogFooter>
