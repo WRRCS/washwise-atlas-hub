@@ -230,8 +230,6 @@
 - [x] 534 automated tests pass; clean independent security review; Leslie Walker desktop/mobile view checked. No real supply writes, notification sends, role changes or publishing. Owner management exercised on isolated database fixtures and mocked server actions; physical phones and live owner screen not checked.
 
 ## Individual SOP checklists + permanent history (Dec 29 2026)
-- [x] Database: personal checklist per assigned cleaner (created on assignment), check/uncheck history, permanent records, open cleanings repaired.
-- [ ] Lock each cleaner's own checklist 5 minutes after THEIR Leaving (never a teammate's); ticks made in time but synced late are kept with their real time.
-- [ ] Leaving reminder when the checklist is unfinished (Review Checklist / Continue Leaving), EN + UK; never blocks or delays clock-out, no change to paid time.
-- [ ] Admin view: per-cleaner collapsible checklist, %, Incomplete flag, tick history; fictional-cleaner regression + Leslie Walker screen check.
+- [x] Personal checklist per assigned cleaner, 5-minute lock after own Leaving, Leaving reminder (EN/UK), phone-saved ticks, permanent timestamped history, admin per-cleaner view. Fictional Practice-cleaner database test (tests/sop-checklists.regression.sql, fully rolled back), 543 unit tests and a view-only Leslie Walker phone check pass.
+- [ ] Not verified: owner's per-cleaner view on screen (no owner preview sign-in), real phone offline tick, the Leaving reminder tap-through (would record a real Leaving).
 - [ ] Not published until Leslie reviews.
