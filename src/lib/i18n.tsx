@@ -228,6 +228,7 @@ const UK: Record<string, string> = {
   "Before": "До",
   "Broadcast to the whole team": "Повідомлення для всієї команди",
   "Caddy is empty — tap “Stock standard” to fill it with the standard list.": "Кошик порожній — натисніть «Заповнити стандартним», щоб додати стандартний список.",
+  "No supplies assigned yet. Please ask the office to stock your caddy.": "Вам ще не призначено засоби. Попросіть офіс наповнити ваш кошик.",
   "Caddy supplies": "Матеріали в кошику",
   "Caption (optional)": "Підпис (необов’язково)",
   "Cash": "Готівка",

@@ -49,10 +49,18 @@ async function isManager(context: any): Promise<boolean> {
   return Boolean(data);
 }
 
-async function assertCanEdit(context: any, employeeId: string) {
-  if (employeeId === context.userId) return;
+async function assertCanManage(context: any) {
   if (await isManager(context)) return;
-  throw new Error("Not allowed");
+  throw new Error("Only owners and managers can manage caddy supplies");
+}
+
+async function assertCanSetLevel(context: any, id: string) {
+  const { data: item, error } = await context.supabase.from("employee_caddy_items")
+    .select("employee_id").eq("id", id).single();
+  if (error || !item) throw new Error("Caddy item not found or not allowed");
+  if (item.employee_id !== context.userId && !(await isManager(context))) {
+    throw new Error("Employees can only update their own caddy");
+  }
 }
 
 export const getCaddyOverview = createServerFn({ method: "GET" })
@@ -132,7 +140,7 @@ export const saveCaddyItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => upsertSchema.parse(input))
   .handler(async ({ data, context }) => {
-    await assertCanEdit(context, data.employee_id);
+    await assertCanManage(context);
     if (data.id) {
       const { error } = await (context.supabase.from("employee_caddy_items") as any)
         .update({
@@ -142,7 +150,9 @@ export const saveCaddyItem = createServerFn({ method: "POST" })
           ...(data.level_pct === undefined ? {} : { level_pct: data.level_pct }),
           notes: data.notes ?? null,
         })
-        .eq("id", data.id);
+        .eq("id", data.id)
+        .eq("employee_id", data.employee_id)
+        .select("id").single();
       if (error) throw new Error(error.message);
       return { id: data.id };
     }
@@ -170,9 +180,10 @@ export const setCaddyQty = createServerFn({ method: "POST" })
     z.object({ id: z.string().uuid(), qty: z.coerce.number().min(0).max(100000) }).parse(input),
   )
   .handler(async ({ data, context }) => {
+    await assertCanManage(context);
     const { error } = await (context.supabase.from("employee_caddy_items") as any)
       .update({ qty: data.qty })
-      .eq("id", data.id);
+      .eq("id", data.id).select("id").single();
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -180,12 +191,13 @@ export const setCaddyQty = createServerFn({ method: "POST" })
 export const setCaddyLevel = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
-    z.object({ id: z.string().uuid(), level_pct: z.coerce.number().int().min(0).max(100) }).parse(input),
+    z.object({ id: z.string().uuid(), level_pct: z.union([z.literal(100), z.literal(75), z.literal(50), z.literal(25), z.literal(0)]) }).strict().parse(input),
   )
   .handler(async ({ data, context }) => {
+    await assertCanSetLevel(context, data.id);
     const { error } = await (context.supabase.from("employee_caddy_items") as any)
       .update({ level_pct: data.level_pct })
-      .eq("id", data.id);
+      .eq("id", data.id).select("id").single();
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -205,7 +217,7 @@ export const stockCaddyFromTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => z.object({ employee_id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertCanEdit(context, data.employee_id);
+    await assertCanManage(context);
     const tid = await tenantId(context);
     const [{ data: tmpl }, { data: existing }] = await Promise.all([
       context.supabase

@@ -160,12 +160,12 @@ function CaddiesPage() {
                 {isNew(emp) && (
                   <Button variant="ghost" size="sm" onClick={() => markSeen(emp)}>{t("Mark seen")}</Button>
                 )}
-                <Button variant="outline" size="sm" onClick={() => onStock(emp)}>
+                {data.isManager && <Button variant="outline" size="sm" onClick={() => onStock(emp)}>
                   <PackagePlus className="size-4 mr-1.5" />{t("Stock standard")}
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setAddFor(emp)}>
+                </Button>}
+                {data.isManager && <Button variant="outline" size="sm" onClick={() => setAddFor(emp)}>
                   <Plus className="size-4 mr-1.5" />{t("Add item")}
-                </Button>
+                </Button>}
                 {emp.id === data.myId && emp.items.length > 0 && (
                   <Button size="sm" onClick={onSendUpdate} disabled={sending}>
                     {sending ? t("Sending…") : t("Send supplies update")}
@@ -174,7 +174,7 @@ function CaddiesPage() {
               </div>
             {emp.items.length === 0 ? (
               <div className="px-4 py-8 text-center text-muted-foreground text-sm">
-                {t("Caddy is empty — tap “Stock standard” to fill it with the standard list.")}
+                {t(data.isManager ? "Caddy is empty — tap “Stock standard” to fill it with the standard list." : "No supplies assigned yet. Please ask the office to stock your caddy.")}
               </div>
             ) : (
               <ul className="divide-y divide-border/60">
@@ -195,6 +195,7 @@ function CaddiesPage() {
                             <button
                               key={l.pct}
                               type="button"
+                              aria-pressed={active}
                               onClick={() => pickLevel(it, l.pct)}
                               className={`px-3 h-10 min-w-[2.75rem] text-xs touch-manipulation font-medium border-r last:border-r-0 border-black/10 transition-colors ${
                                 active
@@ -209,9 +210,9 @@ function CaddiesPage() {
                           );
                         })}
                       </div>
-                      <Button variant="ghost" size="icon" className="size-8" aria-label={t("Edit")} onClick={() => setEditItem(it)}>
+                      {data.isManager && <Button variant="ghost" size="icon" className="size-8" aria-label={t("Edit")} onClick={() => setEditItem(it)}>
                         <Pencil className="size-4" />
-                      </Button>
+                      </Button>}
                       {data.isManager && (
                         <Button variant="ghost" size="icon" className="size-8 text-red-600" onClick={() => onDelete(it)}>
                           <Trash2 className="size-4" />
@@ -227,7 +228,7 @@ function CaddiesPage() {
         ))}
       </div>
 
-      {(addFor || editItem) && (
+      {data.isManager && (addFor || editItem) && (
         <ItemDialog
           item={editItem}
           employeeId={editItem?.employee_id ?? addFor?.id ?? ""}
@@ -237,7 +238,7 @@ function CaddiesPage() {
         />
       )}
 
-      {showTemplate && (
+      {data.isManager && showTemplate && (
         <TemplateDialog
           template={data.template}
           onClose={() => setShowTemplate(false)}

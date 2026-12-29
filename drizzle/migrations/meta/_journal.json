@@ -715,6 +715,13 @@
       "when": 1798502577862,
       "tag": "0101_cancellation_notices_wait_for_publish",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798529657804,
+      "tag": "0102_employee_caddy_quantity_only",
+      "breakpoints": true
     }
   ]
 }

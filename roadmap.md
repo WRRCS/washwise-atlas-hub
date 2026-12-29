@@ -223,3 +223,8 @@
 - [x] Approved cancellation texts are queued and sent only from Publish, including when no new shifts need publishing; Publish shows the waiting count.
 - [x] 515 automated tests pass, including the new cancellation rules; no real cancellation texts sent and the live waiting-notice table is empty.
 - [ ] Signed-in owner dialog click-through remains unchecked: the owner preview session was unavailable, so no real cleaning was canceled for a visual test.
+
+## Employee Caddy Supplies permissions (Dec 29 2026)
+- [ ] Restrict employee screen and server actions to own existing remaining levels; preserve administrator management and translations.
+- [ ] Enforce field/ownership restrictions in Lovable Cloud without changing real supplies or history.
+- [ ] Run isolated permission tests and Leslie Walker desktop/mobile checks; no test notifications and no publishing.
