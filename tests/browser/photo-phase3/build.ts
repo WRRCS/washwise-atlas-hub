@@ -1,0 +1,5 @@
+const result = await Bun.build({ entrypoints: ['tests/browser/photo-phase3/harness.tsx'], outdir: '/tmp/browser/photo-phase3', naming: 'harness.js', target: 'browser', format: 'iife', plugins: [{ name: 'isolated-services', setup(build) {
+ build.onLoad({filter:/src\/integrations\/supabase\/client\.ts$/},()=>({contents:`const chain = () => new Proxy({}, { get: (_, k) => k === 'then' ? (resolve) => resolve({data:[],error:null}) : () => chain() }); export const supabase = { from: () => chain(), auth: { getSession: async () => ({data:{session:null}}) } };`,loader:'js'}));
+ build.onLoad({filter:/src\/lib\/i18n\.tsx$/},()=>({contents:`const text = s => window.phase3uk ? ({'Photo uploads':'Завантаження фото','photos waiting to upload':'фото очікують завантаження','Remind Me Later':'Нагадати пізніше','Send All Now':'Надіслати все зараз'}[s] || s) : s; export const useT=()=>text; export const translateNow=text;`,loader:'js'}));
+ }}] });
+if(!result.success){console.error(result.logs);process.exit(1);}

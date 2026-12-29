@@ -1,3 +1,4 @@
+import { PhotoAssistanceProvider } from "@/components/photo-assistance";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
@@ -137,9 +138,9 @@ function RouteComponent() {
       <PhotoOutboxSender />
       <PushAutoRestore userId={user.id} />
       <ChecklistOutboxSender userId={user.id} />
-      <AppShell>
+      <PhotoAssistanceProvider userId={user.id}><AppShell>
         <Outlet />
-      </AppShell>
+      </AppShell></PhotoAssistanceProvider>
     </>
   );
 }

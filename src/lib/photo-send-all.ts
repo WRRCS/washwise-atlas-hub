@@ -33,5 +33,8 @@ export function outstandingPhotoReminder(count: number) {
 export async function remindOutstandingPhotos() {
   const count = await outstandingPhotoCount();
   if (count <= 0) return;
-  toast.info(outstandingPhotoReminder(count), { duration: 20_000, action: { label: t("Send All Now"), onClick: () => sendAllPhotosNow() } });
+  const { data } = await supabase.auth.getSession();
+  if (data.session) window.dispatchEvent(new CustomEvent("wrrcs-photo-assistance", { detail: { userId: data.session.user.id, clockOut: true } }));
 }
+
+export async function remindLeavingPhotos() { const count = await outstandingPhotoCount(); if (count) toast.info(outstandingPhotoReminder(count), { duration: 6000 }); }

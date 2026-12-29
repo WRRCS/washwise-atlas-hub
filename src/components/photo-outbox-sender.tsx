@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { jobPhotoQueue, onJobPhotoSaved, type JobPhotoMeta } from "@/lib/job-photo-queue";
 import { listViewerOutbox, loadOutbox, sendableOutboxJob, strandedLeavingJob, type OutboxRecord } from "@/lib/photo-outbox";
 import { resumeAllPhotoQueues, pauseAllPhotoQueues, subscribePhotoQueues, getPhotoQueues } from "@/lib/photo-upload-queue";
-import { averagePhotoBytes, markRecentPhotoScope, notePhotoProgress, photoScopeStats, subscribePhotoPace } from "@/lib/photo-pace";
+import { averagePhotoBytes, markRecentPhotoScope, notePhotoProgress, photoScopeStats, photoTransferAt, subscribePhotoPace } from "@/lib/photo-pace";
 import { releasePhotoWakeLock, updatePhotoWakeLock } from "@/lib/photo-wake-lock";
 import { onSendAllPhotos } from "@/lib/photo-send-all";
 import { browserShrinkStore, shrinkStatus } from "@/lib/photo-compress";
@@ -72,7 +72,7 @@ export function PhotoOutboxSender() {
         await prioritize([...byJob.keys()]);
         if (cancelled) return;
         for (const [jobId, ids] of byJob) jobPhotoQueue(viewerId, jobId).addStored(ids);
-        resumeAllPhotoQueues(false);
+        resumeAllPhotoQueues(true);
         if (leavingScopes.size) {
           const leaving: OutboxRecord<JobPhotoMeta>[] = [];
           for (const scope of leavingScopes) leaving.push(...await loadOutbox<JobPhotoMeta>(scope));
@@ -132,6 +132,7 @@ export function PhotoOutboxSender() {
     let deviceId: string;
     try { const key=`wrrcs-photo-device:${viewerId}`;deviceId=localStorage.getItem(key)??crypto.randomUUID();localStorage.setItem(key,deviceId); } catch { return; }
     const sent=new Map<string,string>();
+    const reportedAt = new Map<string, number>();
     let running=false;
     const send=async()=>{
       if(running||navigator.onLine===false)return;
@@ -146,15 +147,16 @@ export function PhotoOutboxSender() {
         const outstanding=pending_ids.length+failed_ids.length;
         const retry_attempts=q.items.reduce((n,i)=>i.status==='saved'?n:Math.max(n,i.attempts??0),0);
         const iso=(ms:number|null)=>ms?new Date(ms).toISOString():null;
-        const signature=JSON.stringify([pending_ids,failed_ids,review_ids,shrink.enabled,stats.lastError,retry_attempts]);if(sent.get(jobId)===signature)continue;
-        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids,review_ids,pending_bytes:average&&outstanding?average*outstanding:null,retry_attempts,last_success_at:iso(stats.lastSuccessAt),last_attempt_at:iso(stats.lastAttemptAt),last_error:failed_ids.length?stats.lastError:null,compression_enabled:shrink.enabled,compression_reason:shrink.reason}});sent.set(jobId,signature);}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
+        const signature=JSON.stringify([pending_ids,failed_ids,review_ids,shrink.enabled,stats.lastError,retry_attempts]);if(sent.get(jobId)===signature && Date.now() - (reportedAt.get(jobId) ?? 0) < 60_000)continue;
+        try{await report({data:{job_id:jobId,device_id:deviceId,pending_ids,failed_ids,review_ids,pending_bytes:average&&outstanding?average*outstanding:null,retry_attempts,transfer_at:iso(photoTransferAt(q.scope)),last_success_at:iso(stats.lastSuccessAt),last_attempt_at:iso(stats.lastAttemptAt),last_error:failed_ids.length?stats.lastError:null,compression_enabled:shrink.enabled,compression_reason:shrink.reason}});sent.set(jobId,signature);reportedAt.set(jobId, Date.now());}catch{/* Last-known data stays visibly stale; never pretend this report arrived. */}
       }}finally{running=false;}
     };
     let debounce: ReturnType<typeof setTimeout>|undefined;
     const changed=()=>{if(debounce===undefined)debounce=setTimeout(()=>{debounce=undefined;void send();},10000);};
     const unsub=subscribePhotoQueues(changed);changed();
     const online=()=>{void send();};window.addEventListener('online',online);
-    return()=>{unsub();if(debounce)clearTimeout(debounce);window.removeEventListener('online',online);};
+    const heartbeat = window.setInterval(() => { if (document.visibilityState === 'visible') void send(); }, 60_000);
+    return()=>{unsub();clearInterval(heartbeat);if(debounce)clearTimeout(debounce);window.removeEventListener('online',online);};
   },[viewerId,report]);
 
   return null;

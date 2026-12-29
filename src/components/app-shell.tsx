@@ -1,3 +1,4 @@
+import { PhotoCameraIndicator } from "./photo-assistance";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { myCapabilities } from "@/lib/entities.functions";
 import type { ReactNode } from "react";
@@ -293,6 +294,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
                 </TooltipTrigger>
                 <TooltipContent side="right">{profile?.full_name ?? profile?.email ?? "Account"}</TooltipContent>
               </Tooltip>
+              {profile?.role === "employee" && <PhotoCameraIndicator />}
               {canPractice && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -348,6 +350,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
                   <FlaskConical className="size-3.5" /> {switchingPractice ? "Opening Practice Mode…" : "Switch to Practice Mode"}
                 </button>
               )}
+              {profile?.role === "employee" && <PhotoCameraIndicator />}
               <button
                 onClick={signOut}
                 className="w-full flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -367,6 +370,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3">
+            {profile?.role === "employee" && <PhotoCameraIndicator />}
             {canPractice && (
               <button
                 type="button"

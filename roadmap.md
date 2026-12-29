@@ -233,3 +233,12 @@
 - [x] Personal checklist per assigned cleaner, 5-minute lock after own Leaving, Leaving reminder (EN/UK), phone-saved ticks, permanent timestamped history, admin per-cleaner view. Fictional Practice-cleaner database test (tests/sop-checklists.regression.sql, fully rolled back), 543 unit tests and a view-only Leslie Walker phone check pass.
 - [ ] Not verified: owner's per-cleaner view on screen (no owner preview sign-in), real phone offline tick, the Leaving reminder tap-through (would record a real Leaving).
 - [ ] Not published until Leslie reviews.
+
+## Photo delivery Phase 3 (Dec 29 2026)
+- [x] Investigate real reports without employee sign-ins or photo changes.
+- [x] Reconcile confirmed IDs in dashboard, appointment and submitted reports; heartbeats refresh unchanged failure reports, restored queues retry immediately; measured bytes suppress stall notices.
+- [x] Compact own-photo badge, assistance, Leaving/clock-out/prior-day reminders, EN/UK; existing photo protections preserved.
+- [x] Existing private scheduler + employee-wide atomic cap/spacing/freshness/workday checks; confirmed admin controls and separate latest automatic/manual history.
+- [x] No-send rule/delivery suite and rollback-only history-access checks; clean safety review; Leslie Walker view-only desktop/mobile + fictional 1/150-photo badge/acknowledgment/five-second success browser checks. No real sends or publishing.
+- [ ] Physical-device Leaving/clock-out/push receipt, actual battery APIs and administrator signed-in send confirmation — no real actions authorized; simulated acknowledgment/delivery covered.
+- [ ] Physical iPhone/Android signal, battery, suspension and push receipt checks — needs physical devices.

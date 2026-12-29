@@ -736,6 +736,20 @@
       "when": 1798531341429,
       "tag": "0104_checklist_locks_five_minutes_after_leaving",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798533976825,
+      "tag": "0105_photo_employee_reminder_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798534230684,
+      "tag": "0106_optimize_photo_reminder_history_policy",
+      "breakpoints": true
     }
   ]
 }

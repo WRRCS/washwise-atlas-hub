@@ -25,6 +25,28 @@ export function dateLocaleOpts() {
  * Missing keys fall back to English, so untranslated screens still work.
  */
 const UK: Record<string, string> = {
+  "Waiting to upload": "Очікують завантаження",
+  "Photo uploads": "Завантаження фото",
+  "Photos from previous cleanings": "Фото з попередніх прибирань",
+  "photos waiting to upload": "фото очікують завантаження",
+  "Needs attention": "Потребує уваги",
+  "Remind Me Later": "Нагадати пізніше",
+  "All photos uploaded successfully.": "Усі фото успішно завантажено.",
+  "Clock-out is saved. Your hours will not change.": "Завершення зміни збережено. Ваші години не зміняться.",
+  "You still have photos waiting to upload from previous cleanings.": "У вас ще є фото з попередніх прибирань, які очікують завантаження.",
+  "Your photos are saved on this device. Uploads will resume when you’re connected.": "Ваші фото збережені на цьому пристрої. Завантаження відновиться, коли з’явиться зв’язок.",
+  "Your device may be running low on storage. Free up space without deleting WRRCS or clearing its data.": "Можливо, на пристрої закінчується місце. Звільніть місце, не видаляючи WRRCS і не очищаючи його дані.",
+  "Please connect your phone to a charger to help finish uploading.": "Підключіть телефон до зарядного пристрою, щоб допомогти завершити завантаження.",
+  "Your connection is slow. Connect to Wi-Fi to finish uploading.": "Ваше з’єднання повільне. Підключіться до Wi-Fi, щоб завершити завантаження.",
+  "Some photos couldn’t be uploaded. Connect to Wi-Fi and tap Send All Now.": "Деякі фото не вдалося завантажити. Підключіться до Wi-Fi та натисніть «Надіслати всі зараз».",
+  "Uploads have paused. Keep WRRCS open and tap Send All Now.": "Завантаження призупинилося. Залиште WRRCS відкритим і натисніть «Надіслати всі зараз».",
+  "Keep WRRCS open and your screen unlocked until uploading finishes.": "Залиште WRRCS відкритим, а екран розблокованим до завершення завантаження.",
+  "Plug in your phone if the battery is low.": "Підключіть зарядний пристрій, якщо заряд акумулятора низький.",
+  "Connect to a strong Wi-Fi network.": "Підключіться до надійної мережі Wi-Fi.",
+  "Close other unnecessary apps.": "Закрийте інші непотрібні застосунки.",
+  "Keep WRRCS open and your screen unlocked.": "Залиште WRRCS відкритим, а екран розблокованим.",
+  "Do not delete the app or clear its data while photos are waiting to upload.": "Не видаляйте застосунок і не очищайте його дані, поки фото очікують завантаження.",
+
   // Navigation / shell
   "My jobs": "Мої зміни",
   Schedule: "Графік",

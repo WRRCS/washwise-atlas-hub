@@ -19,7 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { captureGps } from "@/lib/geolocation";
 import { deleteOutboxItems, loadOutbox, outboxScope, saveOutboxItem, type OutboxMeta } from "@/lib/photo-outbox";
 import { jobPhotoQueue } from "@/lib/job-photo-queue";
-import { remindOutstandingPhotos } from "@/lib/photo-send-all";
+import { remindOutstandingPhotos, remindLeavingPhotos } from "@/lib/photo-send-all";
 import { Play, Square, MapPin, Clock, Camera, X, Upload as UploadIcon, BookOpen, Navigation, StickyNote } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -819,6 +819,7 @@ function CompleteJobDialog({
       }
       toast.success(t("Left job — drive time is counting until you tap Arrived at the next one"));
       items.forEach((i) => URL.revokeObjectURL(i.previewUrl));
+      void remindLeavingPhotos();
       onDone();
     } catch (e: any) {
       toast.error(e.message ?? t("Failed to complete job"));

@@ -47,9 +47,11 @@ export const PHOTO_ERROR_CODES: readonly PhotoErrorCode[] = ["weak_connection", 
 export function photoErrorCode(e: unknown, online = true): PhotoErrorCode {
   const flags = (e ?? {}) as { code?: string; review?: boolean; permanent?: boolean; name?: string; message?: string };
   if (flags.code && (PHOTO_ERROR_CODES as readonly string[]).includes(flags.code)) return flags.code as PhotoErrorCode;
+  if (/jwt|unauthori[sz]ed|session expired|not authenticated/i.test(flags.message ?? "")) return "signed_out";
+  if (flags.name === "QuotaExceededError") return "device_storage";
   if (flags.review) return "office_review";
   if (flags.name === "UploadStalledError" || /stalled|timed? ?out/i.test(flags.message ?? "")) return "weak_connection";
-  if (!online || flags.name === "TypeError" || /network|failed to fetch|load failed/i.test(flags.message ?? "")) return "offline";
+  if (!online || flags.name === "TypeError" || /network|failed to fetch|\bload failed\b/i.test(flags.message ?? "")) return "offline";
   if (flags.permanent) return "photo_unreadable";
   return "other";
 }
@@ -63,6 +65,9 @@ let lastProgressAt = 0;
 let averageSentBytes: number | null = null;
 let sentSamples = 0;
 const scopes = new Map<string, ScopeStats>();
+const transfers = new Map<string, number>();
+export const photoTransferAt = (key: string) => transfers.get(key) ?? null;
+export function noteScopeTransfer(key: string) { transfers.set(key, Date.now()); notePhotoProgress(); }
 const recentScopes = new Set<string>();
 const listeners = new Set<() => void>();
 const AVG_KEY = "wrrcs-photo-avg-bytes";
@@ -74,7 +79,7 @@ export function notePhotoUpload(outcome: UploadOutcome) { pace = nextPace(pace, 
 /** Bytes moved, a photo finished, or sending was (re)started: the moment "no progress" is measured from. */
 export function notePhotoProgress() { const now = Date.now(); if (now - lastProgressAt < 1000) return; lastProgressAt = now; emit(); }
 export const lastPhotoProgressAt = () => lastProgressAt;
-export function resetPhotoPace() { pace = INITIAL_PACE; lastProgressAt = 0; scopes.clear(); recentScopes.clear(); averageSentBytes = null; sentSamples = 0; }
+export function resetPhotoPace() { pace = INITIAL_PACE; lastProgressAt = 0; scopes.clear(); transfers.clear(); recentScopes.clear(); averageSentBytes = null; sentSamples = 0; }
 
 function scope(key: string): ScopeStats {
   let s = scopes.get(key);

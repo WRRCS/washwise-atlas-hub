@@ -1,0 +1,1 @@
+ALTER POLICY photo_reminder_read ON public.photo_employee_reminders USING (tenant_id=(select current_tenant_id()) AND (employee_id=(select auth.uid()) OR (select is_owner_or_manager())));

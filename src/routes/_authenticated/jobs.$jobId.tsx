@@ -1,3 +1,4 @@
+import { remindLeavingPhotos } from "@/lib/photo-send-all";
 import { PhotoUploadStatus } from "@/components/photo-upload-status";
 import { AppointmentPhotoSync } from "@/components/appointment-photo-sync";
 import { EmployeeClockControls } from "@/components/employee-clock-controls";
@@ -95,7 +96,7 @@ function VisitButtons({ jobId, unfinishedChecklist = false, onReviewChecklist }:
   };
   const t = (iso: string) => new Date(iso).toLocaleTimeString(activeLocales(), { hour: "numeric", minute: "2-digit" });
   const onSite = visit && !visit.left_at;
-  const leaveNow = () => run(async () => { await leaveFn({ data: { visit_id: visit!.id } }); await setStatus({ data: { id: jobId, status: "completed" } }); }, tr("Left job — drive time is counting"));
+  const leaveNow = () => run(async () => { await leaveFn({ data: { visit_id: visit!.id } }); await setStatus({ data: { id: jobId, status: "completed" } }); void remindLeavingPhotos(); }, tr("Left job — drive time is counting"));
   if (shift?.kind === "lunch") return <EmployeeClockControls compact />;
   if (!shift) {
     return (

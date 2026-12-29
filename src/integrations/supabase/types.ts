@@ -2801,6 +2801,62 @@ export type Database = {
           },
         ]
       }
+      photo_employee_reminders: {
+        Row: {
+          claimed_at: string
+          employee_id: string
+          error: string | null
+          id: string
+          initiated_by: string | null
+          kind: string
+          status: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string
+          employee_id: string
+          error?: string | null
+          id?: string
+          initiated_by?: string | null
+          kind: string
+          status?: string
+          tenant_id: string
+        }
+        Update: {
+          claimed_at?: string
+          employee_id?: string
+          error?: string | null
+          id?: string
+          initiated_by?: string | null
+          kind?: string
+          status?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "photo_employee_reminders_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_employee_reminders_initiated_by_fkey"
+            columns: ["initiated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "photo_employee_reminders_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       photo_share_links: {
         Row: {
           created_at: string
@@ -5354,6 +5410,10 @@ export type Database = {
       claim_open_shift: {
         Args: { _employee: string; _job: string }
         Returns: undefined
+      }
+      claim_photo_employee_reminder: {
+        Args: { _actor?: string; _employee: string; _kind: string }
+        Returns: string
       }
       client_billing_contact: {
         Args: { _client: string }

@@ -60,6 +60,11 @@ export const Route = createFileRoute("/api/public/hooks/process-push")({
         const { error: photoAlertError } = await supabaseAdmin.rpc("sync_photo_upload_alerts");
         if (photoAlertError) console.error("Photo upload alerts failed", photoAlertError.message);
 
+        try {
+          const { dispatchPhotoEmployeeReminders } = await import("@/lib/photo-employee-reminders.server");
+          await dispatchPhotoEmployeeReminders(supabaseAdmin);
+        } catch (e) { console.error("Employee photo reminders failed", e); }
+
         // Fetch batch of pending push notifications
         const { data: pending, error } = await supabaseAdmin
           .from("notifications")

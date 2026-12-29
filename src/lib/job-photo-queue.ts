@@ -10,7 +10,7 @@ import { StorageClient } from "@supabase/storage-js";
 import { photoNeedsOfficeReview, validateCapturedPhoto } from "@/lib/photo-capture-validation";
 import { stallGuardedFetch, UploadStalledError, withTimeout } from "@/lib/photo-transfer";
 import { compressPhotoForUpload } from "@/lib/photo-compress";
-import { isConnectionTrouble, isRecentPhotoScope, markRecentPhotoScope, notePhotoProgress, notePhotoUpload, noteScopeAttempt, noteScopeError, noteScopeSuccess, noteSentBytes, photoErrorCode } from "@/lib/photo-pace";
+import { isConnectionTrouble, isRecentPhotoScope, markRecentPhotoScope, notePhotoProgress, notePhotoUpload, noteScopeAttempt, noteScopeTransfer, noteScopeError, noteScopeSuccess, noteSentBytes, photoErrorCode } from "@/lib/photo-pace";
 import { photoUploadQueue, withPhotoUploadSlot, type UploadQueue } from "@/lib/photo-upload-queue";
 import { deleteOutboxItems, loadOutboxItem, outboxScope, saveOutboxItem } from "@/lib/photo-outbox";
 import { createJobPhotoUploadUrl, finishPhotoUploadBatch, registerJobPhoto, type PhotoType } from "@/lib/photos.functions";
@@ -53,12 +53,12 @@ const CONFIRM_MS = 60_000;
  * Sends the image file. Progress is watched, so the attempt is cancelled only when
  * no bytes move (see PHOTO_STALL_GUARD), never just for being slow.
  */
-async function sendPhotoFile(path: string, token: string, file: File, accessToken: string) {
+async function sendPhotoFile(path: string, token: string, file: File, accessToken: string, scope: string) {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
   const options = { contentType: file.type || "image/jpeg" };
   if (url && key && typeof XMLHttpRequest !== "undefined") {
-    const guarded = new StorageClient(`${url}/storage/v1`, { apikey: key, Authorization: `Bearer ${accessToken}` }, stallGuardedFetch(undefined, notePhotoProgress));
+    const guarded = new StorageClient(`${url}/storage/v1`, { apikey: key, Authorization: `Bearer ${accessToken}` }, stallGuardedFetch(undefined, () => noteScopeTransfer(scope)));
     const { error } = await guarded.from("job-photos").uploadToSignedUrl(path, token, file, options);
     if (!error) return;
     const cause = (error as { originalError?: unknown }).originalError;
@@ -112,7 +112,7 @@ export function jobPhotoQueue(viewerId: string, jobId: string): UploadQueue<JobP
       const { path, token, already_stored } = prepared;
       if (!already_stored && token) {
         sending = true; startedAt = Date.now(); sentBytes = file.size;
-        await sendPhotoFile(path, token, file, session.access_token);
+        await sendPhotoFile(path, token, file, session.access_token, scope);
         sending = false;
         // Measured speed of this upload decides how many photos are sent at once.
         notePhotoUpload({ ok: true, bytes: sentBytes, ms: Date.now() - startedAt });

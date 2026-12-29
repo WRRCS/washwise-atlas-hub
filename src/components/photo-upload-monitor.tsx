@@ -1,3 +1,4 @@
+import { sendManualPhotoReminders } from "@/lib/photo-employee-reminders.functions";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,7 +27,11 @@ export function PhotoUploadMonitor() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["photo-upload-monitor"] }),
     onError: (e) => toast.error(e.message),
   });
+  const sendReminder = useServerFn(sendManualPhotoReminders);
+  const reminders = useMutation({ mutationFn: (ids: string[]) => sendReminder({ data: { employee_ids: ids, confirmed: true } }), onSuccess: result => { const accepted = result.results.filter(r => r.status === 'accepted').length; toast.info(`${accepted} reminder(s) accepted by the push service; ${result.results.length - accepted} skipped, suppressed or failed. Receipt on a phone is not confirmed.`); void qc.invalidateQueries({ queryKey: ['photo-upload-monitor'] }); }, onError: e => toast.error(e.message) });
   const employees = data?.employees ?? [];
+  const eligible = employees.filter(e => e.push_available && !e.reminders.some(r => Date.now() - Date.parse(r.claimed_at) < 15 * 60_000));
+  const confirmReminder = (ids: string[]) => { if (confirm(`Send a photo reminder to ${ids.length} eligible employee(s)? Push only — no texts or emails. Reports may be out of date. Anyone reminded within 15 minutes will be skipped.`)) reminders.mutate(ids); };
   if (!employees.length) return null;
   const total = employees.reduce((n, e) => n + e.pending + e.failed, 0);
   return (
@@ -42,6 +47,7 @@ export function PhotoUploadMonitor() {
       {open && (
         <>
           <p className="mt-2 text-xs text-muted-foreground">Counts are what each phone last reported, not live. A phone that is closed, locked or offline cannot update them.</p>
+          <button type="button" disabled={!eligible.length || reminders.isPending} onClick={() => confirmReminder(eligible.map(e => e.employee_id))} className="mt-2 text-sm font-medium text-primary disabled:opacity-50">Remind All ({eligible.length} eligible)</button>
           <ul className="mt-2 divide-y divide-border/60">
             {employees.map((e) => {
               const isOpen = expanded === e.employee_id;
@@ -59,6 +65,13 @@ export function PhotoUploadMonitor() {
                     </div>
                     {isOpen ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
                   </button>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+                    <button type="button" disabled={!eligible.some(x => x.employee_id === e.employee_id) || reminders.isPending} onClick={() => confirmReminder([e.employee_id])} className="font-medium text-primary disabled:opacity-50">Send Reminder</button>
+                    {Date.now() - Date.parse(e.last_report) > 15 * 60_000 && <span className="text-warning">Stale phone report — current device status unknown; automatic reminders paused</span>}
+                    <span>{e.push_available ? 'Push device registered — receipt not guaranteed' : 'Push unavailable — no eligible registered device'}</span>
+                    {e.reminders.some(r => Date.now() - Date.parse(r.claimed_at) < 15 * 60_000) && <span className="text-warning">Recently reminded — wait 15 minutes</span>}
+                    {(['automatic', 'manual'] as const).map(kind => { const last = e.reminders.find(r => r.kind === kind); return <span key={kind}>Last {kind} reminder: {last ? `${when(last.claimed_at)} · ${last.status === 'accepted' ? 'Accepted by push service (not confirmed delivered)' : last.status}${last.initiator ? ` · by ${last.initiator}` : ''}` : 'None'}</span>; })}
+                  </div>
                   {isOpen && (
                     <div className="mt-3 space-y-3 text-xs">
                       {e.alerts.length > 0 && <p className="text-warning">{e.alerts.map((k) => PHOTO_ALERT_LABEL[k as PhotoAlertKind] ?? k).join(" · ")}</p>}
@@ -78,7 +91,7 @@ export function PhotoUploadMonitor() {
                             <div>Last attempt: <span className="text-foreground">{when(e.last_attempt_at)}</span></div>
                             <div>Most recent problem: <span className="text-foreground">{describePhotoError(e.last_error) ?? "None reported"}</span></div>
                             <div>Retry attempts on one photo: <span className="text-foreground tabular-nums">{e.retry_attempts}</span></div>
-                            <div>Photo shrinking: <span className="text-foreground">{e.compression === "unknown" ? "Not reported yet (the phone has not opened the updated app)" : e.compression === "on" ? "On" : "Off — the phone ran low on memory while shrinking photos twice, so they are sent full size. It tries again by itself within a day."}</span></div>
+                            <div>Photo shrinking: <span className="text-foreground">{e.compression === "unknown" ? "Not reported yet (the phone has not opened the updated app)" : e.compression === "on" ? "On" : "Off — two shrinking attempts were interrupted, so originals are sent for now. It tries again by itself within a day; the phone’s exact cause is unknown."}</span></div>
                           </dl>
                         </div>
                       </div>
