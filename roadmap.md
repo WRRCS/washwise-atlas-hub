@@ -225,6 +225,6 @@
 - [ ] Signed-in owner dialog click-through remains unchecked: the owner preview session was unavailable, so no real cleaning was canceled for a visual test.
 
 ## Employee Caddy Supplies permissions (Dec 29 2026)
-- [ ] Restrict employee screen and server actions to own existing remaining levels; preserve administrator management and translations.
-- [ ] Enforce field/ownership restrictions in Lovable Cloud without changing real supplies or history.
-- [ ] Run isolated permission tests and Leslie Walker desktop/mobile checks; no test notifications and no publishing.
+- [x] Employee screen/server actions restricted to own existing remaining levels; administrator management and English/Ukrainian preserved.
+- [x] Lovable Cloud insert/delete restrictions and field allowlist verified with rollback-only isolated fixtures; real inventory fingerprints unchanged.
+- [x] 534 automated tests pass; clean independent security review; Leslie Walker desktop/mobile view checked. No real supply writes, notification sends, role changes or publishing. Owner management exercised on isolated database fixtures and mocked server actions; physical phones and live owner screen not checked.
