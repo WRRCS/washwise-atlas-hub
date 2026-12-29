@@ -3497,6 +3497,54 @@ export type Database = {
           },
         ]
       }
+      schedule_cancel_notices: {
+        Row: {
+          cleaners: NonNullable<Json>
+          client_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          job_id: string
+          processed_at: string | null
+          scheduled_end: string
+          scheduled_start: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cleaners?: NonNullable<Json>
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          job_id: string
+          processed_at?: string | null
+          scheduled_end: string
+          scheduled_start: string
+          tenant_id: string
+        }
+        Update: {
+          cleaners?: NonNullable<Json>
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          job_id?: string
+          processed_at?: string | null
+          scheduled_end?: string
+          scheduled_start?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_cancel_notices_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       schedule_team_order: {
         Row: {
           employee_ids: string[]

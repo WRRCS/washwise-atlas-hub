@@ -217,3 +217,9 @@
 - [x] Financial information limited to owners and managers an owner specifically authorizes (new "Financial access" switch, off by default); payroll and other people's wages limited to owners and managers with wage access. Enforced in database rules, server checks and screens. Rolled-back database check (cleaner, unauthorized manager, authorized manager, owner) passed; Leslie Walker verified refused everywhere; owner unaffected.
 - [x] Item 13 visual checks done as owner: invoice list desktop/phone, draft on phone, client outstanding, tips table, printed invoice letterhead and paid/balance summary.
 - [ ] Not exercised with a real manager account (none exists); job prices on cleanings remain visible to managers (separate existing "job pricing" setting).
+
+## Cancellation notices wait for Publish (Dec 29 2026)
+- [x] Replaced the immediate cleaner-text prompt with cancellation vs schedule modification; modifications stay silent and closing the prompt aborts the action.
+- [x] Approved cancellation texts are queued and sent only from Publish, including when no new shifts need publishing; Publish shows the waiting count.
+- [x] 515 automated tests pass, including the new cancellation rules; no real cancellation texts sent and the live waiting-notice table is empty.
+- [ ] Signed-in owner dialog click-through remains unchecked: the owner preview session was unavailable, so no real cleaning was canceled for a visual test.

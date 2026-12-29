@@ -16,6 +16,18 @@ export function shouldTextOnCancel(job: CancelSnapshot & { scheduled_start?: str
   return weekStartKey(job.scheduled_start ?? job.scheduled_end, tz) === weekStartKey(now.toISOString(), tz);
 }
 
+export type CancelPromptChoice = "modify" | "notify";
+
+/** A schedule modification is always silent; a chosen cancellation is held for Publish. */
+export function shouldQueueCancellation(
+  job: CancelSnapshot & { scheduled_start?: string },
+  choice: CancelPromptChoice,
+  now: Date = new Date(),
+  tz = "America/Los_Angeles",
+): boolean {
+  return choice === "notify" && shouldTextOnCancel(job, now, tz);
+}
+
 /** yyyy-MM-dd of the Monday starting the week that contains this moment. */
 export function weekStartKey(iso: string, tz: string): string {
   const key = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));

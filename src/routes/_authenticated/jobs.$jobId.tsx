@@ -1,7 +1,6 @@
 import { PhotoUploadStatus } from "@/components/photo-upload-status";
 import { AppointmentPhotoSync } from "@/components/appointment-photo-sync";
 import { EmployeeClockControls } from "@/components/employee-clock-controls";
-import { cancelTextNote } from "@/lib/cancel-text";
 import { useAskCancelText } from "@/components/cancel-text-ask";
 import { ReliablePhoto } from "@/components/reliable-photo";
 import { LocalPhotoThumb } from "@/components/local-photo-thumb";
@@ -207,12 +206,14 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
   };
   const onStatus = async (status: "in_progress" | "completed" | "canceled") => {
     if (status === "canceled" && !confirm("Cancel this job?")) return;
-    const textCleaners = status === "canceled" ? await askCancelText(jobId) : false;
-    const res: any = await setStatus({ data: { id: jobId, status, text_cleaners: textCleaners } });
-    const note = cancelTextNote(res?.cancelText);
-    toast.success(status === "completed" ? "Job completed" : status === "canceled" ? "Job canceled" : "Job started", note ? { description: note } : undefined);
+    const choice = status === "canceled" ? await askCancelText(jobId) : ("modify" as const);
+    if (choice === null) return;
+    const res: any = await setStatus({ data: { id: jobId, status, notify_on_publish: choice === "notify" } });
+    const description = res?.cancelPending ? "The cancellation text will be sent when you publish this week's schedule." : undefined;
+    toast.success(status === "completed" ? "Job completed" : status === "canceled" ? "Job canceled" : "Job started", description ? { description } : undefined);
     qc.invalidateQueries({ queryKey: ["job", jobId] });
     qc.invalidateQueries({ queryKey: ["jobs"] });
+    qc.invalidateQueries({ queryKey: ["pending-cancel-notices"] });
   };
 
 

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell";
 import { EmployeeClockControls } from "@/components/employee-clock-controls";
 import { SendClientScheduleButton } from "@/components/send-client-schedule-dialog";
-import { listJobs, createJob, checkConflicts, moveJob, publishSchedule, listUnavailability, deleteJob, duplicateJobToEmployee, closeJobs, setCleanerHours, moveCleanerToDay, changeJobClient, updateJobAssignees, type CleanerHoursResult } from "@/lib/jobs.functions";
+import { listJobs, createJob, checkConflicts, moveJob, publishSchedule, listUnavailability, deleteJob, countPendingCancelNotices, duplicateJobToEmployee, closeJobs, setCleanerHours, moveCleanerToDay, changeJobClient, updateJobAssignees, type CleanerHoursResult } from "@/lib/jobs.functions";
 import { shiftByDaysKeepTime, daysBetweenKeys } from "@/lib/schedule-publish";
 import { scheduleChangeNote } from "@/lib/schedule-change";
 import { withOwnHours, needsSplitChoice } from "@/lib/cleaner-hours";
@@ -158,6 +158,7 @@ function SchedulePage() {
   const to = endOfDay(addDays(anchor, 6)).toISOString();
 
   const { data: jobs = [], isFetching: jobsFetching } = useQuery({ queryKey: ["jobs", "week", from, to], queryFn: () => jobsFn({ data: { from, to, hide_canceled: true } }) });
+  const { data: pendingCancel = { count: 0 } } = useQuery({ queryKey: ["pending-cancel-notices", from, to], queryFn: () => countPendingCancelNotices({ data: { from, to } }) });
   const { data: employees = [] } = useQuery({ queryKey: ["employees"], queryFn: () => empFn({}) });
   const { data: unavailability = [] } = useQuery({ queryKey: ["unavail", from, to], queryFn: () => unavFn({ data: { from, to } }) });
   const { data: timeOffRows = [] } = useQuery({ queryKey: ["schedule-time-off", from, to], queryFn: () => timeOffFn({ data: { from, to } }) });
@@ -417,12 +418,13 @@ function SchedulePage() {
   const deleteFn = useServerFn(deleteJob);
   const { ask: askCancelText, dialog: cancelTextDialog } = useAskCancelText();
   const deleteMut = useMutation({
-    mutationFn: (v: { id: string; employeeId?: string; textCleaners?: boolean }) =>
-      deleteFn({ data: { id: v.id, employee_id: v.employeeId, text_cleaners: v.textCleaners } }),
+    mutationFn: (v: { id: string; employeeId?: string; notifyOnPublish?: boolean }) =>
+      deleteFn({ data: { id: v.id, employee_id: v.employeeId, notify_on_publish: v.notifyOnPublish } }),
     onSuccess: (r: any) => {
       qc.invalidateQueries({ queryKey: ["jobs"] });
-      const note = cancelTextNote(r?.cancelText);
-      toast.success(r?.unassigned ? "Removed from this team member" : "Shift deleted", note ? { description: note } : undefined);
+      qc.invalidateQueries({ queryKey: ["pending-cancel-notices"] });
+      const description = r?.cancelPending ? "The cancellation text will be sent when you publish this week's schedule." : undefined;
+      toast.success(r?.unassigned ? "Removed from this team member" : "Shift deleted", description ? { description } : undefined);
     },
     onError: (e: any) => toast.error(e?.message ?? "Delete failed"),
   });
@@ -445,12 +447,15 @@ function SchedulePage() {
       publishFn({ data: { from, to, ...o } }),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["jobs"] });
+      qc.invalidateQueries({ queryKey: ["pending-cancel-notices"] });
       setPublishOpen(false);
       toast.success(r.count
         ? `Published ${r.count} shift${r.count === 1 ? "" : "s"}${r.drafts ? ` · ${r.drafts} client message draft${r.drafts === 1 ? "" : "s"} ready to review` : ""}`
-        : "Nothing new to publish");
+        : r.cancelCount ? "Cancellation notices processed" : "Nothing new to publish");
       const note = scheduleChangeNote(r.notice);
       if (note) toast.message("SCHEDULE CHANGE messages", { description: note, duration: 15000 });
+      const cancelNote = cancelTextNote(r.cancelText);
+      if (cancelNote) toast.message("Cancellation texts", { description: cancelNote, duration: 15000 });
     },
   });
 
@@ -548,6 +553,8 @@ function SchedulePage() {
   }, [scheduleRows, jobsByEmpDay]);
 
   const draftCount = jobs.filter((j: any) => !j.published_at).length;
+  const pendingCancelCount = pendingCancel.count;
+  const publishCount = draftCount + pendingCancelCount;
   const pastOpenIds = jobs
     .filter((j: any) => (j.status === "scheduled" || j.status === "in_progress") && new Date(j.scheduled_end).getTime() < Date.now())
     .map((j: any) => j.id as string);
@@ -650,19 +657,24 @@ function SchedulePage() {
                 )}
                 <Button
                   size="sm"
-                  variant={draftCount ? "default" : "outline"}
+                  variant={publishCount ? "default" : "outline"}
                   onClick={() => setPublishOpen(true)}
-                  disabled={publishMut.isPending || !draftCount}
-                  className={draftCount ? "bg-brand text-brand-foreground hover:opacity-90" : ""}
+                  disabled={publishMut.isPending || !publishCount}
+                  className={publishCount ? "bg-brand text-brand-foreground hover:opacity-90" : ""}
                 >
                   <Send className="size-3.5 mr-1" />
-                  {draftCount ? `Publish (${draftCount})` : "Published"}
+                  {publishCount ? `Publish (${publishCount})` : "Published"}
                 </Button>
                 <Dialog open={publishOpen} onOpenChange={setPublishOpen}>
                   <DialogContent>
-                    <DialogHeader><DialogTitle>Publish {draftCount} shift{draftCount === 1 ? "" : "s"}</DialogTitle></DialogHeader>
+                    <DialogHeader><DialogTitle>Publish schedule</DialogTitle></DialogHeader>
                     <div className="space-y-4 text-sm">
                       <p className="text-xs text-muted-foreground">Publishing only tells your team. Clients are never notified — use Send schedule to clients when you're ready.</p>
+                      {pendingCancelCount > 0 && (
+                        <p className="rounded-md bg-muted p-3 text-xs">
+                          {pendingCancelCount} cancellation notice{pendingCancelCount === 1 ? " is" : "s are"} waiting. The affected cleaners will be texted only when you publish; no cancellation text has been sent yet.
+                        </p>
+                      )}
                       <div className="space-y-2">
                         <Label>Send a "SCHEDULE CHANGE" email and text to</Label>
                         {([["impacted","Only people on these shifts"],["everyone","Everyone on the team"],["none","No one"]] as const).map(([v,l]) => (
@@ -671,6 +683,7 @@ function SchedulePage() {
                           </label>
                         ))}
                         <p className="text-xs text-muted-foreground">Each person gets one email, one text and a phone alert. Text messages are billed by your texting service.</p>
+                        {pendingCancelCount > 0 && <p className="text-xs text-muted-foreground">Choosing No one leaves the waiting cancellation texts unsent.</p>}
                       </div>
                     </div>
                     <DialogFooter>
@@ -1012,7 +1025,9 @@ function SchedulePage() {
                                             : "Delete this shift? This cannot be undone.";
                                           if (!window.confirm(msg)) return;
                                           if (many) { deleteMut.mutate({ id: j.id, employeeId: emp.id }); return; }
-                                          void askCancelText(j.id).then((textCleaners) => deleteMut.mutate({ id: j.id, employeeId: emp.id, textCleaners }));
+                                          void askCancelText(j.id).then((choice) => {
+                                            if (choice !== null) deleteMut.mutate({ id: j.id, employeeId: emp.id, notifyOnPublish: choice === "notify" });
+                                          });
                                         }}>
                                               <Trash2 className="size-4" />
                                             </Button>

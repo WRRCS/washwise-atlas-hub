@@ -441,7 +441,7 @@ export const getJob = createServerFn({ method: "POST" })
 
 export const updateJobStatus = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; status: "scheduled" | "in_progress" | "completed" | "canceled"; text_cleaners?: boolean }) => input)
+  .inputValidator((input: { id: string; status: "scheduled" | "in_progress" | "completed" | "canceled"; notify_on_publish?: boolean }) => input)
   .handler(async ({ data, context }) => {
     const nowIso = new Date().toISOString();
     const patch =
@@ -450,19 +450,23 @@ export const updateJobStatus = createServerFn({ method: "POST" })
         : data.status === "completed"
           ? { status: data.status, actual_end: nowIso }
           : { status: data.status };
-    // Snapshot before canceling so cleaners on a published cleaning can be texted.
-    let before: import("@/lib/cancel-text.server").CancelTextJob | null = null;
-    const { data: isMgr } = data.status === "canceled" && data.text_cleaners ? await context.supabase.rpc("is_owner_or_manager") : { data: false };
+    // A chosen cancellation is queued first; nothing is texted until Publish.
+    let queuedCancelId: string | null = null;
+    const { data: isMgr } = data.status === "canceled" && data.notify_on_publish ? await context.supabase.rpc("is_owner_or_manager") : { data: false };
     if (isMgr) {
-      const { loadCancelTextJob } = await import("@/lib/cancel-text.server");
-      before = await loadCancelTextJob(data.id);
+      const { loadCancelTextJob, queueCancellationNotice } = await import("@/lib/cancel-text.server");
+      const before = await loadCancelTextJob(data.id);
+      if (before) queuedCancelId = await queueCancellationNotice(before, context.userId);
     }
     const { error } = await context.supabase.from("jobs").update(patch).eq("id", data.id);
-    if (error) throw new Error(error.message);
-    if (!before) return { ok: true, cancelText: null };
-    const { textCleanersAboutCancellation } = await import("@/lib/cancel-text.server");
-    const cancelText = await textCleanersAboutCancellation(before, context.userId).catch(() => null);
-    return { ok: true, cancelText };
+    if (error) {
+      if (queuedCancelId) {
+        const { discardQueuedCancellation } = await import("@/lib/cancel-text.server");
+        await discardQueuedCancellation(queuedCancelId).catch(() => undefined);
+      }
+      throw new Error(error.message);
+    }
+    return { ok: true, cancelPending: !!queuedCancelId };
   });
 
 /** Who would be texted if this cleaning were canceled now (owner/manager only). Sends nothing. */
@@ -474,6 +478,20 @@ export const previewCancelTexts = createServerFn({ method: "POST" })
     if (!isMgr) return { names: [] as string[] };
     const { loadCancelTextJob, cancelTextRecipients } = await import("@/lib/cancel-text.server");
     return { names: await cancelTextRecipients(await loadCancelTextJob(data.id)) };
+  });
+
+/** Owners/managers: cancellation texts waiting for this week's Publish. */
+export const countPendingCancelNotices = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { from: string; to: string }) => input)
+  .handler(async ({ data, context }) => {
+    const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager");
+    if (!isMgr) return { count: 0 };
+    const { data: rows, error } = await (context.supabase as any).from("schedule_cancel_notices")
+      .select("id").is("processed_at", null)
+      .gte("scheduled_start", data.from).lt("scheduled_start", data.to);
+    if (error) throw new Error(error.message);
+    return { count: (rows ?? []).length };
   });
 
 export const moveJob = createServerFn({ method: "POST" })
@@ -518,7 +536,21 @@ export const publishSchedule = createServerFn({ method: "POST" })
         notice = { texted: [], emailed: [], missed: [{ name: "the team", reason: "messages could not be sent" }] };
       }
     }
-    return { count: r.count ?? 0, drafts: r.drafts ?? 0, notice };
+    let cancelText: import("@/lib/cancel-text.server").PendingCancelTextResult | null = null;
+    if (data.notify !== "none") {
+      try {
+        const { data: prof } = await context.supabase.from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();
+        if (prof?.tenant_id) {
+          const { sendPendingCancellationTexts } = await import("@/lib/cancel-text.server");
+          cancelText = await sendPendingCancellationTexts({ tenantId: prof.tenant_id, actorId: context.userId, from: data.from, to: data.to });
+        }
+      } catch (e) {
+        // Publishing succeeded; report a messaging problem without rolling it back.
+        console.error("Cancellation texts failed", e);
+        cancelText = { texted: [], skipped: [{ name: "affected cleaners", reason: "could not be sent" }], processed: 0 };
+      }
+    }
+    return { count: r.count ?? 0, drafts: r.drafts ?? 0, notice, cancelText, cancelCount: cancelText?.processed ?? 0 };
   });
 
 export const listUnavailability = createServerFn({ method: "POST" })
@@ -552,7 +584,7 @@ export const extendRecurringNow = createServerFn({ method: "POST" })
  */
 export const deleteJob = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; employee_id?: string; text_cleaners?: boolean }) => input)
+  .inputValidator((input: { id: string; employee_id?: string; notify_on_publish?: boolean }) => input)
   .handler(async ({ data, context }) => {
     if (data.employee_id) {
       const { data: links } = await context.supabase
@@ -581,16 +613,25 @@ export const deleteJob = createServerFn({ method: "POST" })
         return { ok: true, unassigned: true as const };
       }
     }
-    // Deleting a published cleaning removes it from cleaners' schedules: text them like a cancellation.
+    // Deleting a published cleaning can queue the same cancellation text, but it
+    // remains silent until the owner publishes this week.
     const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager");
-    const { loadCancelTextJob, textCleanersAboutCancellation } = await import("@/lib/cancel-text.server");
-    const before = isMgr && data.text_cleaners ? await loadCancelTextJob(data.id) : null;
-    await context.supabase.from("job_employees").delete().eq("job_id", data.id);
-    await context.supabase.from("job_sop_items").delete().eq("job_id", data.id);
-    const { error } = await context.supabase.from("jobs").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
-    const cancelText = before ? await textCleanersAboutCancellation(before, context.userId).catch(() => null) : null;
-    return { ok: true, unassigned: false as const, cancelText };
+    const { loadCancelTextJob, queueCancellationNotice, discardQueuedCancellation } = await import("@/lib/cancel-text.server");
+    let queuedCancelId: string | null = null;
+    if (isMgr && data.notify_on_publish) {
+      const before = await loadCancelTextJob(data.id);
+      if (before) queuedCancelId = await queueCancellationNotice(before, context.userId);
+    }
+    try {
+      await context.supabase.from("job_employees").delete().eq("job_id", data.id);
+      await context.supabase.from("job_sop_items").delete().eq("job_id", data.id);
+      const { error } = await context.supabase.from("jobs").delete().eq("id", data.id);
+      if (error) throw new Error(error.message);
+    } catch (e) {
+      if (queuedCancelId) await discardQueuedCancellation(queuedCancelId).catch(() => undefined);
+      throw e;
+    }
+    return { ok: true, unassigned: false as const, cancelPending: !!queuedCancelId };
   });
 
 /**

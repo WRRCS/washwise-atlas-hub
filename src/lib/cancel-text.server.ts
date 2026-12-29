@@ -1,7 +1,7 @@
-// Server-only: text each assigned cleaner when a published cleaning is canceled.
-// Synchronous, at-most-once per cleaner per cleaning (activity_log claim), like
-// the owner clock/photo alerts. Never texts clients.
-import { cancelTextBody, shouldTextOnCancel } from "@/lib/cancel-text";
+// Server-only: queue cleaner cancellation texts and send them at Publish.
+// Synchronous at send time, at-most-once per cleaner per cleaning (activity_log
+// claim), like the owner clock/photo alerts. Never texts clients.
+import { cancelTextBody, shouldQueueCancellation, shouldTextOnCancel } from "@/lib/cancel-text";
 
 export type CancelTextJob = {
   id: string;
@@ -15,6 +15,7 @@ export type CancelTextJob = {
 };
 
 export type CancelTextResult = { texted: string[]; skipped: { name: string; reason: string }[]; notSetUp?: boolean };
+export type PendingCancelTextResult = CancelTextResult & { processed: number };
 
 /** Read the cleaning and its cleaners BEFORE it is canceled or deleted. */
 export async function loadCancelTextJob(jobId: string): Promise<CancelTextJob | null> {
@@ -26,6 +27,72 @@ export async function loadCancelTextJob(jobId: string): Promise<CancelTextJob | 
   ]);
   if (!job) return null;
   return { ...job, cleaners: links ?? [] };
+}
+
+/** Hold the cleaner snapshot until the owner publishes this week's schedule. */
+export async function queueCancellationNotice(job: CancelTextJob, actorId: string | null): Promise<string | null> {
+  if (!shouldQueueCancellation(job, "notify", new Date(), await tenantTz(job.tenant_id))) return null;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db = supabaseAdmin as any;
+  const { data, error } = await db.from("schedule_cancel_notices").insert({
+    tenant_id: job.tenant_id,
+    job_id: job.id,
+    client_id: job.client_id,
+    scheduled_start: job.scheduled_start,
+    scheduled_end: job.scheduled_end,
+    cleaners: job.cleaners,
+    created_by: actorId,
+  }).select("id").single();
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
+/** Remove a queued notice when the cancellation/delete itself did not save. */
+export async function discardQueuedCancellation(id: string): Promise<void> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  await (supabaseAdmin as any).from("schedule_cancel_notices").delete().eq("id", id).is("processed_at", null);
+}
+
+/** Send every waiting cancellation for this week, even when Publish has no new shifts. */
+export async function sendPendingCancellationTexts(opts: {
+  tenantId: string; actorId: string | null; from: string; to: string;
+}): Promise<PendingCancelTextResult> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db = supabaseAdmin as any;
+  const { data: rows, error } = await db.from("schedule_cancel_notices")
+    .select("id, job_id, tenant_id, client_id, scheduled_start, scheduled_end, cleaners, created_at")
+    .eq("tenant_id", opts.tenantId).is("processed_at", null)
+    .gte("scheduled_start", opts.from).lt("scheduled_start", opts.to)
+    .order("scheduled_start", { ascending: true });
+  if (error) throw new Error(error.message);
+  const out: PendingCancelTextResult = { texted: [], skipped: [], processed: 0 };
+  for (const row of rows ?? []) {
+    const job: CancelTextJob = {
+      id: row.job_id,
+      tenant_id: row.tenant_id,
+      client_id: row.client_id,
+      // Eligibility was checked when the notice was queued; this non-null value
+      // lets the normal sender re-check that the cleaning has not already ended.
+      status: "scheduled",
+      published_at: row.created_at,
+      scheduled_start: row.scheduled_start,
+      scheduled_end: row.scheduled_end,
+      cleaners: Array.isArray(row.cleaners) ? row.cleaners : [],
+    };
+    try {
+      const r = await textCleanersAboutCancellation(job, opts.actorId);
+      out.texted.push(...r.texted);
+      out.skipped.push(...r.skipped);
+      if (r.notSetUp) out.notSetUp = true;
+    } catch {
+      out.skipped.push({ name: "affected cleaners", reason: "text failed" });
+    }
+    const { error: done } = await db.from("schedule_cancel_notices")
+      .update({ processed_at: new Date().toISOString() }).eq("id", row.id).is("processed_at", null);
+    if (done) throw new Error(done.message);
+    out.processed += 1;
+  }
+  return out;
 }
 
 export async function textCleanersAboutCancellation(job: CancelTextJob | null, actorId: string | null): Promise<CancelTextResult> {

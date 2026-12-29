@@ -708,6 +708,13 @@
       "when": 1797579836665,
       "tag": "0100_wages_owner_or_authorized_manager",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798502577862,
+      "tag": "0101_cancellation_notices_wait_for_publish",
+      "breakpoints": true
     }
   ]
 }
