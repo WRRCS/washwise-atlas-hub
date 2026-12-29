@@ -5,6 +5,7 @@ import { closeJobs } from "@/lib/jobs.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { LogLeadDialog } from "@/components/log-lead-dialog";
+import { DashboardSection } from "@/components/dashboard-section";
 import { PhotoUploadMonitor } from "@/components/photo-upload-monitor";
 import { ReadyToInvoice } from "@/components/ready-to-invoice";
 import {
@@ -168,7 +169,6 @@ function DashboardPage() {
     try { await closeFn({ data: { ids: [id] } }); toast.success("Job marked complete"); qcDash.invalidateQueries(); }
     catch (e) { toast.error((e as Error).message); }
   };
-  const openToday = today.filter((j) => j.assignees.length === 0).length;
 
   return (
     <>
@@ -187,12 +187,12 @@ function DashboardPage() {
         }
       />
       <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 md:px-8 py-6 space-y-6">
-        <PhotoUploadMonitor />
+        <DashboardSection name="Photo Uploads Needing Attention">{() => <PhotoUploadMonitor />}</DashboardSection>
         {/* ---- What needs you first ---- */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           <div className="lg:col-span-2 space-y-4">
             {/* Today's schedule */}
-            <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+            <DashboardSection name="Today's jobs">{() => (<section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-sm font-medium">
                   Today's jobs
@@ -253,10 +253,10 @@ function DashboardPage() {
                   ))}
                 </ul>
               )}
-            </section>
+            </section>)}</DashboardSection>
 
             {/* Open shifts */}
-            <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+            <DashboardSection name="Open shifts">{() => (<section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-medium flex items-center gap-2">
                   <AlarmClock className="size-4 text-warning" />
@@ -274,7 +274,7 @@ function DashboardPage() {
               {openShifts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Every job in the next 7 days has someone on it.
-                  {openToday > 0 ? " Today still needs coverage." : ""}
+                  {today.some((j) => j.assignees.length === 0) ? " Today still needs coverage." : ""}
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
@@ -304,13 +304,13 @@ function DashboardPage() {
                   )}
                 </ul>
               )}
-            </section>
+            </section>)}</DashboardSection>
           </div>
 
           <div className="space-y-4">
-            {canFinance && <ReadyToInvoice />}
+            {canFinance && <DashboardSection name="Ready to invoice">{() => <ReadyToInvoice />}</DashboardSection>}
             {/* Money owed */}
-            {canFinance && <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+            {canFinance && <DashboardSection name="Money owed">{() => (<section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-2">
                 <h2 className="text-sm font-medium flex items-center gap-2">
                   <DollarSign className="size-4 text-destructive" />
@@ -348,10 +348,10 @@ function DashboardPage() {
                   ))}
                 </ul>
               )}
-            </section>}
+            </section>)}</DashboardSection>}
 
             {/* Leads needing a reply */}
-            <section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+            <DashboardSection name="Needs a reply">{() => (<section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-2">
                 <h2 className="text-sm font-medium flex items-center gap-2">
                   <Inbox className="size-4 text-brand" />
@@ -394,12 +394,12 @@ function DashboardPage() {
                   ))}
                 </ul>
               )}
-            </section>
+            </section>)}</DashboardSection>
           </div>
         </div>
 
         {/* ---- Week at a glance ---- */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <DashboardSection name="Week at a glance">{() => (<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <StatCard
             icon={Calendar}
             label="Scheduled this week"
@@ -426,8 +426,10 @@ function DashboardPage() {
           />}
         </div>
 
+        )}</DashboardSection>
+
         {/* Quick actions */}
-        <div className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+        <DashboardSection name="Quick actions">{() => (<div className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
           <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">
             Quick actions
           </h2>
@@ -461,9 +463,11 @@ function DashboardPage() {
           </div>
         </div>
 
+        )}</DashboardSection>
+
         {/* ---- Activity & supplies ---- */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-          <section className="lg:col-span-2 bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
+          <DashboardSection name="Recent Activity">{() => (<section className="lg:col-span-2 bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
             <h2 className="text-sm font-medium mb-2">Recent Activity</h2>
             {activity.length === 0 ? (
               <p className="text-sm text-muted-foreground py-6 text-center">
@@ -476,8 +480,8 @@ function DashboardPage() {
                 ))}
               </ul>
             )}
-          </section>
-          <LowInventoryCard />
+          </section>)}</DashboardSection>
+          <DashboardSection name="Low Inventory Alerts">{() => <LowInventoryCard />}</DashboardSection>
         </div>
       </div>
     </>

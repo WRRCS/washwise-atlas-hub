@@ -242,3 +242,9 @@
 - [x] No-send rule/delivery suite and rollback-only history-access checks; clean safety review; Leslie Walker view-only desktop/mobile + fictional 1/150-photo badge/acknowledgment/five-second success browser checks. No real sends or publishing.
 - [ ] Physical-device Leaving/clock-out/push receipt, actual battery APIs and administrator signed-in send confirmation — no real actions authorized; simulated acknowledgment/delivery covered.
 - [ ] Physical iPhone/Android signal, battery, suspension and push receipt checks — needs physical devices.
+
+## Urgent administrator dashboard repair
+- [x] Repair legacy photo monitor compatibility and isolate dashboard sections.
+- [x] Verify 581 tests and desktop/mobile browser cases with fictional reports; no notifications or data changes.
+- [x] Existing administrator signed-in walkthrough — authorized info@washrinserepeatcleaning.com, desktop/mobile, real pending/failed reports, all sections, no final runtime/console errors.
+- [x] Leave unpublished for Leslie’s review.
