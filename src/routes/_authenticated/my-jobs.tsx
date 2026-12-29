@@ -12,6 +12,8 @@ import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { listMyJobs, clockIn, clockInDay, getMyShift, endMyShift, listMyTimeEntries, getTenantGpsSettings, logGpsConsent, type MyJobRow, type TimeEntryRow } from "@/lib/time.functions";
 import { completeJobWithPhotos, type PhotoType } from "@/lib/photos.functions";
+import { getMyChecklistItems } from "@/lib/jobs.functions";
+import { applyPending, readTicks } from "@/lib/checklist-outbox";
 import { listInventory, getRecipeForService, type InventoryItem } from "@/lib/inventory.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { captureGps } from "@/lib/geolocation";
@@ -638,6 +640,9 @@ function CompleteJobDialog({
   });
   const [notes, setNotes] = useState("");
   const [items, setItems] = useState<Pending[]>([]);
+  // Reminder only: if this lookup fails or is slow, Leaving works exactly as before.
+  const fetchChecklist = useServerFn(getMyChecklistItems);
+  const checklistQ = useQuery({ queryKey: ["my-checklist-items", jobId], queryFn: () => fetchChecklist({ data: { job_id: jobId } }), retry: false, staleTime: 0 });
   const [supplies, setSupplies] = useState<Record<string, number>>({});
   const [prefilled, setPrefilled] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -822,6 +827,9 @@ function CompleteJobDialog({
     }
   };
 
+  const checklistLines = applyPending(checklistQ.data ?? [], readTicks(viewerId).filter((p) => p.job_id === jobId));
+  const checklistUnfinished = checklistLines.some((l) => !l.completed);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4 overflow-y-auto" onClick={onClose}>
       <div
@@ -837,6 +845,12 @@ function CompleteJobDialog({
           <p className="text-sm text-muted-foreground mb-4">{t("Add any before, after or damage photos, then tap Leaving.")}</p>
         )}
 
+        {checklistUnfinished && (
+          <div role="alert" className="mb-4 rounded-lg border border-warning/50 bg-warning/10 p-3">
+            <p className="text-sm font-medium">{t("You have unfinished checklist items. Please review your checklist before leaving the property.")}</p>
+            <Link to="/jobs/$jobId" params={{ jobId }} className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-border bg-background px-3 text-sm font-semibold">{t("Review Checklist")}</Link>
+          </div>
+        )}
         <div className="mb-4">
           <label className="block text-sm font-medium mb-2">{t("Photos")}</label>
           <div className="flex gap-2 mb-3">
@@ -932,7 +946,7 @@ function CompleteJobDialog({
             onClick={onSubmit}
             className="px-4 py-2 text-sm font-medium rounded-lg bg-brand text-brand-foreground disabled:opacity-50"
           >
-            {saving ? t("Saving…") : t("Leaving")}
+            {saving ? t("Saving…") : checklistUnfinished ? t("Continue Leaving") : t("Leaving")}
           </button>
         </div>
       </div>

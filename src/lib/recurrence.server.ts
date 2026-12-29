@@ -94,8 +94,9 @@ export async function extendRecurringSeries(
     const employeeIds: string[] = (links ?? []).map((l: any) => l.employee_id);
     const { data: sop } = await supabase
       .from("job_sop_items")
-      .select("position, label")
+      .select("position, label, label_uk")
       .eq("job_id", job.id)
+      .is("employee_id", null) // the cleaning's checklist, never a cleaner's personal copy
       .order("position", { ascending: true });
 
     for (const startISO of starts) {
@@ -129,7 +130,7 @@ export async function extendRecurringSeries(
       }
       if (sop?.length) {
         await supabase.from("job_sop_items").insert(
-          sop.map((s: any) => ({ tenant_id: job.tenant_id, job_id: inserted.id, position: s.position, label: s.label })),
+          sop.map((s: any) => ({ tenant_id: job.tenant_id, job_id: inserted.id, position: s.position, label: s.label, label_uk: s.label_uk ?? null })),
         );
       }
     }

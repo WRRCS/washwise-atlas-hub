@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { PhotoOutboxSender } from "@/components/photo-outbox-sender";
 import { PushAutoRestore } from "@/components/push-auto-restore";
+import { ChecklistOutboxSender } from "@/components/checklist-outbox-sender";
 import { DunningBanner } from "@/components/DunningBanner";
 import { useQuery } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
@@ -135,6 +136,7 @@ function RouteComponent() {
       <DunningBanner status={gate?.subscription_status ?? null} />
       <PhotoOutboxSender />
       <PushAutoRestore userId={user.id} />
+      <ChecklistOutboxSender userId={user.id} />
       <AppShell>
         <Outlet />
       </AppShell>

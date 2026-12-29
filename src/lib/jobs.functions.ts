@@ -8,6 +8,7 @@ import { planAssigneeChange, blockedRemovals, findPasteTarget, type PasteCandida
 import { DEFAULT_TZ, dayKeyTZ } from "@/lib/tz";
 import { ownSopConfirmation } from "@/lib/sop-confirmation";
 import { canOpenAppointment } from "@/lib/appointment-access";
+import { cleanerChecklistState, type ChecklistEvent } from "@/lib/sop-checklist";
 import { requirePropertyType } from "@/lib/property-type";
 import { visibleToEmployees, showsOnSchedule } from "@/lib/schedule-publish";
 import { newJobPriceCents } from "@/lib/property-pricing";
@@ -258,25 +259,37 @@ export const createJob = createServerFn({ method: "POST" })
 
 export const toggleSopItem = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { id: string; completed: boolean }) => input)
+  .inputValidator((input: unknown) =>
+    z.object({ id: z.string().uuid(), completed: z.boolean(), at: z.string().datetime({ offset: true }).optional() }).parse(input))
   .handler(async ({ data, context }) => {
-    // Employees may only toggle their OWN checklist copy; owners/managers may
-    // toggle any row. The RLS policies enforce this too — this just gives a
-    // clear error instead of a silent no-op.
     const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager" as never);
-    let q = context.supabase
-      .from("job_sop_items")
-      .update({
-        completed: data.completed,
-        completed_at: data.completed ? new Date().toISOString() : null,
-        completed_by: data.completed ? context.userId : null,
-      })
-      .eq("id", data.id);
-    if (!isMgr) q = q.eq("employee_id", context.userId);
-    const { data: updated, error } = await q.select("id");
+    if (!isMgr) {
+      // A cleaner's own tick: the database checks it is theirs and still inside
+      // their allowed time (up to 5 minutes after their own Leaving), stamps
+      // when it was made and records it in the permanent history.
+      const { error } = await (context.supabase as any).rpc("set_my_checklist_item", {
+        _item: data.id, _completed: data.completed, _at: data.at ?? null,
+      });
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    // Owner/manager change: saved as an audited correction by the database.
+    const { data: updated, error } = await context.supabase
+      .from("job_sop_items").update({ completed: data.completed }).eq("id", data.id).select("id");
     if (error) throw new Error(error.message);
     if (!updated?.length) throw new Error("That checklist item isn't yours to change");
     return { ok: true };
+  });
+
+/** A cleaner's own checklist lines on one cleaning (for the Leaving reminder). */
+export const getMyChecklistItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ job_id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: rows, error } = await context.supabase
+      .from("job_sop_items").select("id, completed").eq("job_id", data.job_id).eq("employee_id", context.userId);
+    if (error) throw new Error(error.message);
+    return (rows ?? []) as { id: string; completed: boolean }[];
   });
 
 export const getJob = createServerFn({ method: "POST" })
@@ -384,46 +397,56 @@ export const getJob = createServerFn({ method: "POST" })
     let sopRows = ((job as { sop?: SopItem[] }).sop ?? []) as SopItem[];
     const isMgr = reviewer;
     let sopByEmployee: { employee_id: string; name: string; items: SopItem[] }[] | null = null;
+    let sopEvents: (ChecklistEvent & { actor_name: string | null })[] = [];
+    let sopLocked = false;
+    let sopLocksAt: string | null = null;
+    let sopState: "ready" | "none" | "not_recorded" = "ready";
 
     if (isMgr) {
-      // Admin view: template rows stay as "shared", plus each cleaner's own copy.
+      // Admin view: each cleaner's own copy, plus the permanent check/uncheck history.
       const byEmp = new Map<string, SopItem[]>();
       for (const r of sopRows) {
         if (!r.employee_id) continue;
         if (!byEmp.has(r.employee_id)) byEmp.set(r.employee_id, []);
         byEmp.get(r.employee_id)!.push(r);
       }
+      const { data: events, error: eventsError } = await (context.supabase as any)
+        .from("job_sop_item_events")
+        .select("id, item_id, employee_id, actor_id, completed, is_correction, created_at, recorded_at")
+        .eq("job_id", data.id).order("created_at", { ascending: true }).order("id", { ascending: true });
+      if (eventsError) throw new Error(eventsError.message);
+      const ids = new Set<string>([...byEmp.keys()]);
+      for (const e of (events ?? []) as ChecklistEvent[]) if (e.actor_id) ids.add(e.actor_id);
+      const names = new Map<string, string>();
+      if (ids.size) {
+        const { data: profs } = await context.supabase.from("profiles").select("id, full_name").in("id", [...ids]);
+        for (const p of profs ?? []) names.set(p.id, p.full_name ?? "Cleaner");
+      }
+      sopEvents = ((events ?? []) as ChecklistEvent[]).map((e) => ({ ...e, actor_name: e.actor_id ? names.get(e.actor_id) ?? "Former team member" : null }));
       if (byEmp.size) {
-        const { data: profs } = await context.supabase
-          .from("profiles").select("id, full_name").in("id", [...byEmp.keys()]);
-        const names = new Map((profs ?? []).map((p) => [p.id, p.full_name ?? "Cleaner"]));
         sopByEmployee = [...byEmp.entries()].map(([employee_id, items]) => ({
           employee_id,
           name: names.get(employee_id) ?? "Cleaner",
           items,
         }));
       }
-      sopRows = sopRows.filter((r) => !r.employee_id);
+      // Shared rows are only the hidden template, unless older ticks were saved on them.
+      const shared = sopRows.filter((r) => !r.employee_id);
+      sopRows = shared.some((r) => r.completed) ? shared : [];
     } else {
-      // Cleaner view: provision their own copy from the template on first open,
-      // then show only their rows.
-      let mine = sopRows.filter((r) => r.employee_id === context.userId);
-      const template = sopRows.filter((r) => !r.employee_id);
-      if (!mine.length && template.length) {
-        const { data: inserted } = await context.supabase
-          .from("job_sop_items")
-          .insert(template.map((t) => ({
-            tenant_id: (job as { tenant_id: string }).tenant_id,
-            job_id: (job as { id: string }).id,
-            position: t.position,
-            label: t.label,
-            label_uk: t.label_uk ?? null,
-            employee_id: context.userId,
-          })) as never)
-          .select("id, position, label, label_uk, completed, completed_at, completed_by, employee_id");
-        mine = (inserted ?? []) as SopItem[];
-      }
-      sopRows = mine;
+      // Cleaner view: the database gives every assigned cleaner their own copy
+      // (and refuses once the checklist is a read-only record); show only theirs.
+      const { data: ensured, error: ensureError } = await (context.supabase as any).rpc("ensure_my_job_checklist", { _job: data.id });
+      if (ensureError) throw new Error("Couldn't load your checklist. Check your connection and try again.");
+      const { data: mine, error: mineError } = await context.supabase
+        .from("job_sop_items")
+        .select("id, position, label, label_uk, completed, completed_at, completed_by, employee_id")
+        .eq("job_id", data.id).eq("employee_id", context.userId).order("position", { ascending: true });
+      if (mineError) throw new Error("Couldn't load your checklist. Check your connection and try again.");
+      sopRows = (mine ?? []) as SopItem[];
+      sopLocked = !!(ensured as { locked?: boolean } | null)?.locked;
+      sopLocksAt = (ensured as { locks_at?: string | null } | null)?.locks_at ?? null;
+      sopState = cleanerChecklistState({ ownCount: sopRows.length, templateCount: Number((ensured as { template_count?: number } | null)?.template_count ?? 0) });
     }
 
     return {
@@ -431,6 +454,10 @@ export const getJob = createServerFn({ method: "POST" })
       capture_assignment_id: ownLink?.id ?? null,
       sop: sopRows,
       sopByEmployee,
+      sopEvents,
+      sopLocked,
+      sopLocksAt,
+      sopState,
       client: jobClient,
       price_cents: canViewPricing ? job.price_cents : null,
       assignees,
@@ -617,6 +644,14 @@ export const deleteJob = createServerFn({ method: "POST" })
     // remains silent until the owner publishes this week.
     const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager");
     const { loadCancelTextJob, queueCancellationNotice, discardQueuedCancellation } = await import("@/lib/cancel-text.server");
+    // Checklist work is a permanent record: stop before anything is removed.
+    const { data: kept, error: keptError } = await (context.supabase as any)
+      .from("job_sop_item_events").select("id").eq("job_id", data.id).limit(1);
+    if (keptError) throw new Error(keptError.message);
+    if (kept?.length && isMgr) {
+      const { data: tenantRow } = await context.supabase.from("jobs").select("tenant:tenants(is_practice)").eq("id", data.id).maybeSingle();
+      if (!(tenantRow as any)?.tenant?.is_practice) throw new Error("This cleaning has saved checklist history, which is kept as a permanent record, so it can't be deleted. Cancel it instead.");
+    }
     let queuedCancelId: string | null = null;
     if (isMgr && data.notify_on_publish) {
       const before = await loadCancelTextJob(data.id);
@@ -746,7 +781,7 @@ async function placeCleanerOnCleaning(sb: any, data: PlaceInput): Promise<PlaceR
 
     await sb.from("job_employees").insert({ tenant_id: src.tenant_id, job_id: job.id, employee_id: data.employee_id });
 
-    const { data: allSteps } = await sb.from("job_sop_items").select("position, label, label_uk").eq("job_id", data.id).order("position");
+    const { data: allSteps } = await sb.from("job_sop_items").select("position, label, label_uk").eq("job_id", data.id).is("employee_id", null).order("position");
     // Copy the checklist once, not each cleaner's personal copy.
     const seen = new Set<string>();
     const steps = (allSteps ?? []).filter((s: any) => { const k = `${s.position}|${s.label}`; if (seen.has(k)) return false; seen.add(k); return true; });
@@ -831,7 +866,7 @@ async function prepareDetach(sb: any, jobId: string, employeeId: string, workedM
     sb.from("time_entries").select("id").eq("job_id", jobId).eq("user_id", employeeId).limit(1),
     sb.from("job_photos").select("id").eq("job_id", jobId).eq("uploaded_by", employeeId).limit(1),
     sb.from("job_sop_confirmations").select("job_id").eq("job_id", jobId).eq("employee_id", employeeId).limit(1),
-    sb.from("job_sop_items").select("id").eq("job_id", jobId).eq("employee_id", employeeId).eq("completed", true).limit(1),
+    sb.from("job_sop_item_events").select("id").eq("job_id", jobId).eq("employee_id", employeeId).limit(1),
   ]);
   for (const r of [links, visits, times, photos, confirmations, checked]) if (r.error) throw new Error(r.error.message);
   const current: string[] = (links.data ?? []).map((l: any) => l.employee_id);
@@ -1026,7 +1061,7 @@ export const updateJobAssignees = createServerFn({ method: "POST" })
       sb.from("time_entries").select("job_id, user_id").in("job_id", jobIds),
       sb.from("job_photos").select("job_id, uploaded_by").in("job_id", jobIds),
       sb.from("job_sop_confirmations").select("job_id, employee_id").in("job_id", jobIds),
-      sb.from("job_sop_items").select("job_id, employee_id").in("job_id", jobIds).eq("completed", true).not("employee_id", "is", null),
+      sb.from("job_sop_item_events").select("job_id, employee_id").in("job_id", jobIds).not("employee_id", "is", null),
     ]);
     for (const r of [links, leads, visits, times, photos, confirmations, checked]) if (r.error) throw new Error(r.error.message);
     const worked = new Map<string, Set<string>>();

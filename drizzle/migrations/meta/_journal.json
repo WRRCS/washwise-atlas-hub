@@ -722,6 +722,20 @@
       "when": 1798529657804,
       "tag": "0102_employee_caddy_quantity_only",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1798530892818,
+      "tag": "0103_individual_checklists_permanent_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798531341429,
+      "tag": "0104_checklist_locks_five_minutes_after_leaving",
+      "breakpoints": true
     }
   ]
 }

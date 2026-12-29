@@ -44,6 +44,8 @@ import { reuseSignedUrls } from "@/lib/photo-url-reuse";
 import { getJobInventory } from "@/lib/property-inventory.functions";
 import { JobInventoryTab, jobInventoryKey } from "@/components/job-inventory-tab";
 import { jobNotesAndAccess, type JobAccessSpecs, jobApartment } from "@/lib/job-notes";
+import { checklistProgress, checklistsByCleaner, itemHistory, sentLater, type ChecklistEvent } from "@/lib/sop-checklist";
+import { addTick, applyPending, flushChecklistOutbox, readTicks, CHECKLIST_OUTBOX_EVENT, type PendingTick } from "@/lib/checklist-outbox";
 
 
 export const Route = createFileRoute("/_authenticated/jobs/$jobId")({
@@ -62,7 +64,8 @@ function JobDetail() {
 }
 
 /** Clock in → Arrived → Leaving, plus a separate Clock out for the day. Leaving keeps the day clock running for drive time. */
-function VisitButtons({ jobId }: { jobId: string }) {
+function VisitButtons({ jobId, unfinishedChecklist = false, onReviewChecklist }: { jobId: string; unfinishedChecklist?: boolean; onReviewChecklist?: () => void }) {
+  const [askChecklist, setAskChecklist] = useState(false);
   const setStatus = useServerFn(updateJobStatus);
   const qc = useQueryClient();
   const getFn = useServerFn(getMyJobVisit);
@@ -92,6 +95,7 @@ function VisitButtons({ jobId }: { jobId: string }) {
   };
   const t = (iso: string) => new Date(iso).toLocaleTimeString(activeLocales(), { hour: "numeric", minute: "2-digit" });
   const onSite = visit && !visit.left_at;
+  const leaveNow = () => run(async () => { await leaveFn({ data: { visit_id: visit!.id } }); await setStatus({ data: { id: jobId, status: "completed" } }); }, tr("Left job — drive time is counting"));
   if (shift?.kind === "lunch") return <EmployeeClockControls compact />;
   if (!shift) {
     return (
@@ -106,7 +110,7 @@ function VisitButtons({ jobId }: { jobId: string }) {
       <div className="col-span-2 sm:col-span-1 min-w-0 flex flex-col gap-2">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Job actions")}</h3>
       {onSite ? (
-        <button disabled={busy} onClick={() => run(async () => { await leaveFn({ data: { visit_id: visit!.id } }); await setStatus({ data: { id: jobId, status: "completed" } }); }, tr("Left job — drive time is counting"))}
+        <button disabled={busy} onClick={() => { if (unfinishedChecklist) setAskChecklist(true); else leaveNow(); }}
           className="min-h-11 w-full text-sm leading-snug font-semibold bg-accent text-accent-foreground rounded-xl px-3 py-2 hover:opacity-90 disabled:opacity-50">
           {tr("Leaving — start drive time")} ({tr("here since")} {t(visit!.arrived_at)})
         </button>
@@ -118,6 +122,17 @@ function VisitButtons({ jobId }: { jobId: string }) {
       )}
       </div>
       <div className="col-span-2 min-w-0"><EmployeeClockControls compact /></div>
+      {/* A reminder only: Continue Leaving always works, and nothing here touches the clock. */}
+      <Dialog open={askChecklist} onOpenChange={setAskChecklist}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{tr("Unfinished checklist")}</DialogTitle></DialogHeader>
+          <p className="text-sm">{tr("You have unfinished checklist items. Please review your checklist before leaving the property.")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={() => { setAskChecklist(false); onReviewChecklist?.(); }}>{tr("Review Checklist")}</Button>
+            <Button type="button" className="min-h-11" onClick={() => { setAskChecklist(false); leaveNow(); }}>{tr("Continue Leaving")}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -136,6 +151,25 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
   useEffect(() => { if(window.location.hash === "#clock-actions") requestAnimationFrame(()=>document.getElementById("clock-actions")?.scrollIntoView({block:"center"})); }, [jobId]);
   const fetchJob = useServerFn(getJob);
   const toggle = useServerFn(toggleSopItem);
+  // Ticks waiting on this phone (weak signal) are shown on top of the saved checklist.
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [pendingTicks, setPendingTicks] = useState<PendingTick[]>([]);
+  useEffect(() => { void supabase.auth.getSession().then(({ data: { session } }) => setViewerId(session?.user.id ?? null)); }, []);
+  useEffect(() => {
+    const sync = () => setPendingTicks(readTicks(viewerId));
+    sync();
+    window.addEventListener(CHECKLIST_OUTBOX_EVENT, sync);
+    return () => window.removeEventListener(CHECKLIST_OUTBOX_EVENT, sync);
+  }, [viewerId]);
+  const [lockTick, setLockTick] = useState(0);
+  const lockAt = (qc.getQueryData(["job", jobId]) as { sopLocksAt?: string | null } | undefined)?.sopLocksAt ?? null;
+  useEffect(() => {
+    if (!lockAt) return;
+    const ms = new Date(lockAt).getTime() - Date.now();
+    if (ms <= 0) return;
+    const timer = window.setTimeout(() => setLockTick((n) => n + 1), Math.min(ms + 500, 6 * 60_000));
+    return () => window.clearTimeout(timer);
+  }, [lockAt]);
   const confirmSop = useServerFn(confirmJobSop);
   const setStatus = useServerFn(updateJobStatus);
   const { ask: askCancelText, dialog: cancelTextDialog } = useAskCancelText();
@@ -153,7 +187,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
   });
   const canMessageClient = !!(caps?.isOwner || caps?.isStaff);
 
-  const { data: job, isLoading, error: jobError } = useQuery({
+  const { data: job, isLoading, error: jobError, refetch: refetchJob, isFetching: jobFetching } = useQuery({
     queryKey: ["job", jobId],
     queryFn: () => fetchJob({ data: { id: jobId } }),
     // A blocked appointment stays blocked; don't keep asking.
@@ -172,37 +206,52 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
 
   if (isLoading) return <div className="p-8 text-sm text-muted-foreground">{t("Loading…")}</div>;
   if (jobError && /another cleaner/.test((jobError as Error).message)) return <div className="p-8 text-sm text-muted-foreground">{t("This appointment belongs to another cleaner, so it can't be opened.")}</div>;
+  // A failed load is not a missing cleaning or a missing checklist: say so and offer a retry.
+  if (jobError && !job) return (
+    <div className="p-8 space-y-3" role="alert">
+      <p className="text-sm">{t("Couldn't load this cleaning. Check your connection and try again.")}</p>
+      <Button type="button" variant="outline" disabled={jobFetching} onClick={() => refetchJob()}>{t("Try again")}</Button>
+    </div>
+  );
   if (!job) return <div className="p-8">{t("Not found.")}</div>;
 
-  const sop = (job.sop ?? []).slice().sort((a, b) => a.position - b.position);
+  const savedSop = (job.sop ?? []).slice().sort((a, b) => a.position - b.position);
+  const sop = canMessageClient ? savedSop : applyPending(savedSop, pendingTicks);
   const done = sop.filter((s) => s.completed).length;
   // Owners/managers reviewing a multi-cleaner job get one tab per cleaner.
   const sopByEmployee = (job as { sopByEmployee?: { employee_id: string; name: string; items: typeof sop }[] | null }).sopByEmployee ?? null;
   const isReviewer = canMessageClient; // owners/managers only
+  const sopEvents = ((job as { sopEvents?: (ChecklistEvent & { actor_name: string | null })[] }).sopEvents ?? []);
+  const sopLocksAt = (job as { sopLocksAt?: string | null }).sopLocksAt ?? null;
+  void lockTick;
+  const sopLocked = !!(job as { sopLocked?: boolean }).sopLocked || (!!sopLocksAt && Date.now() > new Date(sopLocksAt).getTime());
+  const sopState = (job as { sopState?: "ready" | "none" | "not_recorded" }).sopState ?? "ready";
+  const cleanerNames = new Map<string, string>([
+    ...(job.assignees ?? []).map((a) => [a.id, a.full_name ?? "Cleaner"] as const),
+    ...(sopByEmployee ?? []).map((c) => [c.employee_id, c.name] as const),
+  ]);
+  const assignedIds = new Set((job.assignees ?? []).map((a) => a.id));
   const cleanerTabs = isReviewer && (sopByEmployee?.length || job.assignees?.length)
-    ? Array.from(new Map([
-        ...(job.assignees ?? []).map(a => [a.id, { employee_id: a.id, name: a.full_name ?? "Cleaner", items: [] as typeof sop }] as const),
-        ...(sopByEmployee ?? []).map(c => [c.employee_id, c] as const),
-      ]).values())
+    ? checklistsByCleaner((sopByEmployee ?? []).flatMap((c) => c.items), (job.assignees ?? []).map((a) => a.id))
+        .map((c) => ({ ...c, name: cleanerNames.get(c.employee_id) ?? "Cleaner", assigned: assignedIds.has(c.employee_id) }))
     : null;
+  const stamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
 
-
-  // Tick the box immediately, then save; undo the tick if the save fails.
+  // Tick the box immediately and keep it on this phone until the office has it,
+  // so a tick made on a weak signal is sent later with the time it was made.
   const onToggle = async (id: string, completed: boolean) => {
     const key = ["job", jobId];
-    const previous = qc.getQueryData(key);
-    qc.setQueryData(key, (old: any) => old && {
-      ...old,
-      sop: (old.sop ?? []).map((s: any) => (s.id === id ? { ...s, completed } : s)),
-    });
-    try {
-      await toggle({ data: { id, completed } });
-    } catch (e) {
-      qc.setQueryData(key, previous);
-      toast.error(e instanceof Error ? e.message : t("Could not save"));
-    } finally {
-      qc.invalidateQueries({ queryKey: key });
+    if (isReviewer || !viewerId) {
+      try { await toggle({ data: { id, completed } }); }
+      catch (e) { toast.error(e instanceof Error ? t(e.message) : t("Could not save")); }
+      finally { qc.invalidateQueries({ queryKey: key }); }
+      return;
     }
+    addTick(viewerId, { item_id: id, job_id: jobId, completed, at: new Date().toISOString() });
+    const r = await flushChecklistOutbox(viewerId, (tick) => toggle({ data: { id: tick.item_id, completed: tick.completed, at: tick.at } }));
+    if (r.refused.length) toast.error(t(r.refused[0]));
+    else if (r.waiting) toast.info(t("Saved on this phone. It will send when your signal returns."), { id: "checklist-waiting" });
+    qc.invalidateQueries({ queryKey: key });
   };
   const onStatus = async (status: "in_progress" | "completed" | "canceled") => {
     if (status === "canceled" && !confirm("Cancel this job?")) return;
@@ -229,7 +278,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
         subtitle={`${jobLocation(job).display} · ${format(new Date(job.scheduled_start), "PPp", dateLocaleOpts())}`}
         action={
           <div className="flex flex-wrap items-start gap-2 [&>button]:justify-center">
-            {job.status !== "canceled" && job.status !== "completed" && <div className="w-full min-w-0" id="clock-actions" ref={el=>{if(el && window.location.hash==="#clock-actions")el.scrollIntoView({block:"center"});}}><VisitButtons jobId={jobId} /></div>}
+            {job.status !== "canceled" && job.status !== "completed" && <div className="w-full min-w-0" id="clock-actions" ref={el=>{if(el && window.location.hash==="#clock-actions")el.scrollIntoView({block:"center"});}}><VisitButtons jobId={jobId} unfinishedChecklist={!isReviewer && sop.length > 0 && done < sop.length} onReviewChecklist={() => { setDetailTab("sop"); requestAnimationFrame(() => document.getElementById("sop-checklist")?.scrollIntoView({ block: "start", behavior: "smooth" })); }} /></div>}
             {canMessageClient && job.status !== "completed" && job.status !== "canceled" && (
               <button onClick={async () => {
                 if (!confirm("Mark this job complete? Its invoice is created, and anyone still clocked in on it is clocked out of the job.")) return;
@@ -317,43 +366,71 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
             {!isReviewer && <PhotoUploadStatus jobId={jobId} sendAll />}
             <TabsContent value="sop" className="mt-4">
               {cleanerTabs ? (
-                <div className="space-y-5">
+                <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">Each cleaner has their own checklist. Tap a name to open it. These records are kept permanently.</p>
                   {cleanerTabs.map((c) => {
-                    const items = c.items.slice().sort((a, b) => a.position - b.position);
-                    const cDone = items.filter((s) => s.completed).length;
+                    const p = checklistProgress(c.items);
                     return (
-                      <section key={c.employee_id} className="rounded-lg ring-1 ring-border p-4">
-                        <div className="flex justify-between items-center mb-3">
-                          <h3 className="text-sm font-semibold">{c.name}</h3>
-                          <span className="text-xs text-muted-foreground">
-                            {items.length ? `${cDone} / ${items.length} complete` : "Hasn't started the checklist"}
+                      <details key={c.employee_id} className="group rounded-lg ring-1 ring-border" data-testid="cleaner-checklist">
+                        <summary className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 cursor-pointer select-none p-4 list-none [&::-webkit-details-marker]:hidden">
+                          <h3 className="text-sm font-semibold min-w-0">
+                            <span className="inline-block mr-1.5 text-muted-foreground transition-transform group-open:rotate-90">›</span>
+                            {c.name}{!c.assigned && <span className="font-normal text-muted-foreground"> (no longer on this cleaning)</span>}
+                          </h3>
+                          <span className="flex items-center gap-2 text-xs">
+                            {p.total > 0 ? (
+                              <>
+                                <span className="text-muted-foreground">{p.done}/{p.total} complete ({p.percent}%)</span>
+                                <span className={`rounded-full px-2 py-0.5 font-medium ${p.incomplete ? "bg-warning/15 text-warning" : "bg-success/15 text-success"}`}>{p.incomplete ? "Incomplete" : "Complete"}</span>
+                              </>
+                            ) : (
+                              <span className="rounded-full px-2 py-0.5 font-medium bg-warning/15 text-warning">No checklist recorded</span>
+                            )}
                           </span>
+                        </summary>
+                        <div className="px-4 pb-4">
+                          {p.total === 0 ? (
+                            <p className="text-sm text-muted-foreground">No checklist was recorded for this cleaner on this cleaning, so nothing is credited to them.</p>
+                          ) : (
+                            <ul className="space-y-2.5">
+                              {c.items.map((s) => {
+                                const history = itemHistory(sopEvents, s.id);
+                                return (
+                                  <li key={s.id} className="flex items-start gap-3">
+                                    <span className={`size-4 mt-0.5 rounded border-2 shrink-0 grid place-items-center ${s.completed ? "border-brand bg-brand" : "border-input"}`} aria-label={s.completed ? "Checked" : "Not checked"}>
+                                      {s.completed && <Check className="size-3 text-brand-foreground" strokeWidth={3} />}
+                                    </span>
+                                    <div className="min-w-0">
+                                      <div className={`text-sm ${s.completed ? "text-muted-foreground line-through" : "text-foreground"}`}>
+                                        {pick(s.label, (s as { label_uk?: string | null }).label_uk)}
+                                      </div>
+                                      {history.length > 0 ? (
+                                        <ul className="text-[11px] text-muted-foreground">
+                                          {history.map((e) => (
+                                            <li key={e.id}>
+                                              {e.completed ? "Checked" : "Unchecked"} {stamp(e.created_at)}
+                                              {e.is_correction && ` — correction by ${e.actor_name ?? "the system"}`}
+                                              {sentLater(e) && e.recorded_at && ` (sent from the phone later, ${stamp(e.recorded_at)})`}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      ) : (
+                                        <div className="text-[11px] text-muted-foreground">{s.completed ? "Checked (time not recorded)" : "Never checked"}</div>
+                                      )}
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
                         </div>
-                        {items.length > 0 && (
-                          <ul className="space-y-2.5">
-                            {items.map((s) => (
-                              <li key={s.id} className="flex items-start gap-3">
-                                <span
-                                  className={`size-4 mt-0.5 rounded border-2 shrink-0 grid place-items-center ${
-                                    s.completed ? "border-brand bg-brand" : "border-input"
-                                  }`}
-                                >
-                                  {s.completed && <Check className="size-3 text-brand-foreground" strokeWidth={3} />}
-                                </span>
-                                <span className={`text-sm ${s.completed ? "text-muted-foreground line-through" : "text-foreground"}`}>
-                                  {pick(s.label, (s as { label_uk?: string | null }).label_uk)}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </section>
+                      </details>
                     );
                   })}
                   {sop.length > 0 && (
                     <section className="rounded-lg ring-1 ring-dashed ring-border p-4">
                       <div className="flex justify-between items-center mb-3">
-                        <h3 className="text-sm font-semibold text-muted-foreground">Shared (older records)</h3>
+                        <h3 className="text-sm font-semibold text-muted-foreground">Older shared record — not tied to one cleaner (needs review)</h3>
                         <span className="text-xs text-muted-foreground">{done} / {sop.length} complete</span>
                       </div>
                       <ul className="space-y-2.5">
@@ -371,19 +448,23 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
                 </div>
               ) : (
                 <>
-                  <div className="flex justify-between items-center mb-4">
+                  <div id="sop-checklist" className="flex justify-between items-center mb-4 scroll-mt-4">
                     <h3 className="text-sm font-semibold">{t("SOP Checklist")}</h3>
                     <span className="text-xs text-muted-foreground">{done} / {sop.length} {t("complete")}</span>
                   </div>
+                  {!sopLocked && sopLocksAt && sop.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{t("You can update this checklist until")} {new Date(sopLocksAt).toLocaleTimeString(activeLocales(), { hour: "numeric", minute: "2-digit" })}.</p>}
+                  {sopLocked && sop.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{t("This checklist is saved as a record and can no longer be changed.")}</p>}
                   {sop.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("No checklist items for this service.")}</p>
+                    <p className="text-sm text-muted-foreground">{t(sopState === "not_recorded" ? "No checklist was recorded for you on this cleaning." : "No checklist items for this service.")}</p>
                   ) : (
                     <ul className="space-y-3">
                       {sop.map((s) => (
                         <li key={s.id} className="flex items-start gap-3">
                           <button
                             onClick={() => onToggle(s.id, !s.completed)}
-                            className={`size-4 mt-0.5 rounded border-2 shrink-0 grid place-items-center transition-colors ${
+                            disabled={sopLocked}
+                            aria-pressed={s.completed}
+                            className={`disabled:cursor-not-allowed size-4 mt-0.5 rounded border-2 shrink-0 grid place-items-center transition-colors ${
                               s.completed ? "border-brand bg-brand" : "border-input hover:border-brand/50"
                             }`}
                           >

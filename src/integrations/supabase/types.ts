@@ -2199,6 +2199,68 @@ export type Database = {
           },
         ]
       }
+      job_sop_item_events: {
+        Row: {
+          actor_id: string | null
+          completed: boolean
+          created_at: string
+          employee_id: string | null
+          id: string
+          is_correction: boolean
+          item_id: string
+          job_id: string
+          recorded_at: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          completed: boolean
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          is_correction?: boolean
+          item_id: string
+          job_id: string
+          recorded_at?: string | null
+          tenant_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          completed?: boolean
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          is_correction?: boolean
+          item_id?: string
+          job_id?: string
+          recorded_at?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_sop_item_events_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "job_sop_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_sop_item_events_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "job_sop_item_events_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_sop_items: {
         Row: {
           completed: boolean
@@ -5357,6 +5419,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      ensure_my_job_checklist: { Args: { _job: string }; Returns: Json }
       ensure_practice_tenant: { Args: { _real: string }; Returns: string }
       get_client_retention: {
         Args: Record<PropertyKey, never>
@@ -5453,6 +5516,10 @@ export type Database = {
       }
       is_practice_tenant: { Args: { _tenant: string }; Returns: boolean }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      job_checklist_locked: {
+        Args: { _at?: string; _employee: string; _job: string }
+        Returns: boolean
+      }
       job_visible_to_staff: { Args: { _job: string }; Returns: boolean }
       link_practice_identity: {
         Args: { _practice: string; _real: string }
@@ -5532,6 +5599,10 @@ export type Database = {
       }
       preview_invoicing_activation: { Args: { _date: string }; Returns: Json }
       preview_plan_change: { Args: { _target_tier: string }; Returns: Json }
+      provision_job_checklist: {
+        Args: { _employee: string; _job: string }
+        Returns: undefined
+      }
       publish_schedule: {
         Args: {
           _client_channel: string
@@ -5705,6 +5776,10 @@ export type Database = {
         Returns: Json
       }
       set_invoicing_activation_date: { Args: { _date: string }; Returns: Json }
+      set_my_checklist_item: {
+        Args: { _at?: string; _completed: boolean; _item: string }
+        Returns: Json
+      }
       set_my_phone_sharing: {
         Args: { _phone?: string; _share: boolean }
         Returns: Json
