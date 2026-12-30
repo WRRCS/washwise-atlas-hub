@@ -39,3 +39,5 @@
 - Checklists: per-cleaner job_sop_items rows are created only by database triggers; cleaner ticks go through set_my_checklist_item (client outbox sends the tap time), job_checklist_locked is the single lock rule, job_sop_item_events is append-only, so history cannot be lost, shared or rewritten.
 
 - Employee photo reminders use employee-wide locked claim_photo_employee_reminder and synchronous service-only delivery; automatic checks reuse the private push scheduler with fresh measured-progress reports, manual confirmations and separate history, so photos and clocks are never changed by a reminder.
+
+- Incoming SMS/MMS uses service-only per-business credential-name mappings, official Twilio signature validation, atomic receive_sms_once receipts and private sms-attachments; receipts hold notifications and start disabled, so preparation cannot contact anyone or mix business accounts.

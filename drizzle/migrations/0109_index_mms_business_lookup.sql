@@ -1,0 +1,1 @@
+CREATE INDEX sms_attachments_business_message_idx ON public.sms_attachments(tenant_id,message_id);

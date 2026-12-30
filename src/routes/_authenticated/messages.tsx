@@ -7,7 +7,7 @@ import { format, formatDistanceToNow } from "date-fns";
 import { PageHeader } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, Send, User } from "lucide-react";
+import { MessageSquare, Send, User, ArrowLeft } from "lucide-react";
 import {
   listConversations,
   getThread,
@@ -15,6 +15,8 @@ import {
   sendSms,
   type ConversationRow,
   type SmsMessageRow,
+  getSmsAttachmentUrl,
+  type SmsAttachmentRow,
 } from "@/lib/sms.functions";
 import { myCapabilities } from "@/lib/entities.functions";
 
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/_authenticated/messages")({
     phone: typeof search.phone === "string" ? search.phone : undefined,
     name: typeof search.name === "string" ? search.name : undefined,
   }),
+  head: () => ({ meta: [{ title: "Business messages | WRRCS" }, { name: "description", content: "Private business text and picture conversations." }, { property: "og:title", content: "Business messages | WRRCS" }, { property: "og:description", content: "Private business text and picture conversations." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: MessagesPage,
   errorComponent: ({ error }) => (
     <div className="p-8 text-sm text-destructive">{(error as Error).message}</div>
@@ -48,8 +51,7 @@ function MessagesPage() {
   const markReadFn = useServerFn(markThreadRead);
   const sendFn = useServerFn(sendSms);
 
-  if (capsQ.isLoading) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>;
-  if (capsQ.data && !canAccess) return null;
+
 
 
   const deepLink = Route.useSearch();
@@ -64,6 +66,7 @@ function MessagesPage() {
     queryKey: ["sms-conversations"],
     queryFn: () => listFn(),
     refetchInterval: 15_000,
+    enabled: canAccess,
   });
 
   const threadKey = selected ? (selected.client_id ?? selected.counterparty_number) : null;
@@ -76,12 +79,12 @@ function MessagesPage() {
           counterparty_number: selected!.counterparty_number,
         },
       }),
-    enabled: !!selected,
+    enabled: canAccess && !!selected,
     refetchInterval: selected ? 10_000 : false,
   });
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !canAccess) return;
     markReadFn({
       data: { client_id: selected.client_id, counterparty_number: selected.counterparty_number },
     })
@@ -115,6 +118,9 @@ function MessagesPage() {
     }
   };
 
+  if (capsQ.isLoading) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>;
+  if (!canAccess) return null;
+
   return (
     <>
       <PageHeader
@@ -123,7 +129,7 @@ function MessagesPage() {
       />
       <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 md:px-8 py-6">
         <div className="bg-card rounded-xl ring-1 ring-black/5 overflow-hidden flex h-[calc(100vh-220px)] min-h-[420px]">
-          <div className="w-full sm:w-72 border-r border-border/60 overflow-y-auto shrink-0">
+          <div className={`${selected ? "hidden sm:block" : "block"} w-full sm:w-72 border-r border-border/60 overflow-y-auto shrink-0`}>
             {isLoading ? (
               <div className="p-6 text-sm text-muted-foreground">Loading…</div>
             ) : conversations.length === 0 ? (
@@ -158,7 +164,7 @@ function MessagesPage() {
                       )}
                     </div>
                     {!c.client_name && (
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Unmatched number</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{c.sender_kind === "employee" ? "Employee number" : c.sender_kind === "ambiguous" ? "Shared number — identity needs review" : "Unknown sender"}</p>
                     )}
                     <p className="text-xs text-muted-foreground truncate mt-0.5">
                       {c.last_direction === "outbound" ? "You: " : ""}
@@ -173,7 +179,7 @@ function MessagesPage() {
             )}
           </div>
 
-          <div className="hidden sm:flex flex-1 flex-col min-w-0">
+          <div className={`${selected ? "flex" : "hidden sm:flex"} flex-1 flex-col min-w-0`}>
             {!selected ? (
               <div className="flex-1 grid place-items-center text-sm text-muted-foreground">
                 Select a conversation
@@ -181,9 +187,10 @@ function MessagesPage() {
             ) : (
               <>
                 <div className="px-5 py-3 border-b border-border/60 flex items-center gap-2">
+                  <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Back to conversations" onClick={() => setSelected(null)}><ArrowLeft className="size-4" /></Button>
                   <User className="size-4 text-muted-foreground" />
                   <span className="font-medium text-sm">
-                    {selectedConvo?.client_name ?? deepLink.name ?? selected.counterparty_number}
+                    {selectedConvo?.client_name ?? selected.counterparty_number}
                   </span>
                   {selectedConvo?.client_name && (
                     <span className="text-xs text-muted-foreground">
@@ -205,6 +212,7 @@ function MessagesPage() {
                         }`}
                       >
                         <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                        {(m.attachments ?? []).sort((a,b) => a.media_index-b.media_index).map(a => <SmsAttachment key={a.id} attachment={a} />)}
                         <p
                           className={`text-[10px] mt-1 ${m.direction === "outbound" ? "text-brand-foreground/70" : "text-muted-foreground"}`}
                         >
@@ -229,7 +237,7 @@ function MessagesPage() {
                       }
                     }}
                   />
-                  <Button onClick={onSend} disabled={!draft.trim()}>
+                  <Button aria-label="Send message" onClick={onSend} disabled={!draft.trim()}>
                     <Send className="size-4" />
                   </Button>
                 </div>
@@ -240,4 +248,20 @@ function MessagesPage() {
       </div>
     </>
   );
+}
+
+function SmsAttachment({ attachment }: { attachment: SmsAttachmentRow }) {
+  const getUrl = useServerFn(getSmsAttachmentUrl);
+  const [opened, setOpened] = useState(false);
+  const query = useQuery({ queryKey: ["sms-attachment-url", attachment.id], queryFn: () => getUrl({ data: { id: attachment.id } }), enabled: opened && attachment.status === "saved", staleTime: 240000, gcTime: 0 });
+  if (attachment.status !== "saved") return <p className="mt-2 text-xs">{attachment.status === "unsupported" ? "Unsupported attachment — not downloaded" : "Attachment not saved yet — delivery retry required"}</p>;
+  return <div className="mt-2 space-y-2">
+    <Button size="sm" variant="outline" onClick={() => { setOpened(true); if(opened) query.refetch(); }}>View attachment {attachment.media_index + 1}</Button>
+    {opened && query.isFetching && <p className="text-xs">Loading attachment…</p>}
+    {opened && query.isError && <p className="text-xs">Attachment unavailable. Tap View attachment to retry.</p>}
+    {opened && query.data && <>
+      {attachment.content_type.startsWith("image/") && <img src={query.data.url} alt={`Incoming attachment ${attachment.media_index + 1}`} width={320} height={240} className="max-w-full h-auto rounded object-contain" onError={() => { setOpened(false); }} />}
+      <a href={query.data.url} target="_blank" rel="noopener noreferrer" className="block text-xs underline">Open attachment {attachment.media_index + 1}</a>
+    </>}
+  </div>;
 }

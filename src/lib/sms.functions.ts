@@ -18,7 +18,10 @@ export type SmsMessageRow = {
   sent_by: string | null;
   read_at: string | null;
   created_at: string;
+  attachments?: SmsAttachmentRow[];
 };
+
+export type SmsAttachmentRow = { id: string; content_type: string; status: string; media_index: number };
 
 export type ConversationRow = {
   key: string; // client_id if matched, otherwise the counterparty phone number
@@ -29,6 +32,7 @@ export type ConversationRow = {
   last_message_at: string;
   last_direction: "inbound" | "outbound";
   unread_count: number;
+  sender_kind?: string;
 };
 
 async function getTenantAndNumber(
@@ -74,7 +78,7 @@ export const listConversations = createServerFn({ method: "GET" })
     const { data: rows, error } = await (context.supabase as any)
       .from("sms_messages")
       .select(
-        "id, client_id, direction, from_number, to_number, body, read_at, created_at, client:clients(first_name, last_name)",
+        "id, client_id, direction, from_number, to_number, body, read_at, created_at, client:clients(first_name, last_name), receipt:sms_incoming_receipts(sender_kind, media_count)",
       )
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })
@@ -95,7 +99,8 @@ export const listConversations = createServerFn({ method: "GET" })
           client_id: r.client_id,
           client_name: name || null,
           counterparty_number: counterparty,
-          last_message: r.body,
+          last_message: r.body || (r.receipt?.media_count ? "Attachment message" : ""),
+          sender_kind: r.receipt?.sender_kind ?? (r.client_id ? "client" : "unknown"),
           last_message_at: r.created_at,
           last_direction: r.direction,
           unread_count: r.direction === "inbound" && !r.read_at ? 1 : 0,
@@ -145,7 +150,7 @@ export const getThread = createServerFn({ method: "POST" })
     const { tenantId } = await getTenantAndNumber(context);
     let q = (context.supabase as any)
       .from("sms_messages")
-      .select("*")
+      .select("*, attachments:sms_attachments(id, content_type, status, media_index)")
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: true })
       .limit(500);
@@ -258,4 +263,17 @@ export const sendSms = createServerFn({ method: "POST" })
     if (insertError) throw new Error(insertError.message);
 
     return { ok: true };
+  });
+
+// Signed URLs live in a separate memory-only query, never in persisted threads.
+export const getSmsAttachmentUrl = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { tenantId } = await getTenantAndNumber(context);
+    const { data: attachment, error } = await context.supabase.from("sms_attachments").select("storage_path, status").eq("tenant_id", tenantId).eq("id", data.id).maybeSingle();
+    if (error || attachment?.status !== "saved" || !attachment.storage_path) throw new Error("Attachment unavailable");
+    const { data: signed, error: signError } = await context.supabase.storage.from("sms-attachments").createSignedUrl(attachment.storage_path, 300);
+    if (signError || !signed?.signedUrl) throw new Error("Attachment unavailable");
+    return { url: signed.signedUrl };
   });

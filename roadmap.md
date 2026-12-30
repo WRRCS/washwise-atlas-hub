@@ -254,4 +254,10 @@
 - [x] Record permanent TurnoverSmart multi-business, business-specific identity/integrations/payments, separation and hybrid/offline requirements in project memory; no full conversion.
 - [x] Review Turno evidence, Twilio SMS/MMS receive prerequisites and Stripe webhook event gaps without changes, messages or publishing; completion instructions delivered in chat.
 - [ ] Website forwarding activation: waits for coordinated approval of Leads-only intake and removal of queued owner alerts, followed by Cloudflare service changes by the website maintainer. Existing endpoint currently creates a client and queues email; do not forward yet.
-- [ ] Twilio incoming activation: waits for approved secure Auth Token setup, owner-alert hold, MMS storage/display and retry-safe receive work, then number configuration and authorized testing; voice remains off.
+- [ ] Twilio incoming activation: preparation is complete and alerts held; waits for secure Auth Token, business-specific account/number/connector mapping, real media-access verification, publication approval, then number configuration and authorized delivery testing. Voice remains off.
+
+## Incoming SMS/MMS preparation
+- [x] Verified, business-specific, disabled incoming receiver; retry-safe messages and private attachments.
+- [x] Show attachments and unknown/ambiguous/employee sender labels in Messages on desktop and phone.
+- [x] 611 tests pass, simulated desktop/phone checks pass, rollback-only database identity/privacy tests pass; clean safety review; no real messages, records or publishing.
+- [x] Exact URLs and manual setup instructions prepared; secure token, business-specific credential mapping, media-access verification and live activation intentionally wait for approval.

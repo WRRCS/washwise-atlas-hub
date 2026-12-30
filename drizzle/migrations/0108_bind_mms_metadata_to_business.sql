@@ -1,0 +1,2 @@
+ALTER TABLE public.sms_incoming_receipts ADD CONSTRAINT sms_receipts_tenant_message UNIQUE(tenant_id,message_id);
+ALTER TABLE public.sms_attachments ADD CONSTRAINT sms_attachment_business_message FOREIGN KEY(tenant_id,message_id) REFERENCES public.sms_incoming_receipts(tenant_id,message_id) ON DELETE CASCADE;

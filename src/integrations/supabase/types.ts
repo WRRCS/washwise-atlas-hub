@@ -3848,6 +3848,151 @@ export type Database = {
           },
         ]
       }
+      sms_attachments: {
+        Row: {
+          content_type: string
+          id: string
+          media_index: number
+          message_id: string
+          status: string
+          storage_path: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_type: string
+          id?: string
+          media_index: number
+          message_id: string
+          status: string
+          storage_path?: string | null
+          tenant_id: string
+        }
+        Update: {
+          content_type?: string
+          id?: string
+          media_index?: number
+          message_id?: string
+          status?: string
+          storage_path?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_attachment_business_message"
+            columns: ["tenant_id", "message_id"]
+            isOneToOne: false
+            referencedRelation: "sms_incoming_receipts"
+            referencedColumns: ["tenant_id", "message_id"]
+          },
+          {
+            foreignKeyName: "sms_attachments_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "sms_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_attachments_message_id_fkey1"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "sms_incoming_receipts"
+            referencedColumns: ["message_id"]
+          },
+          {
+            foreignKeyName: "sms_attachments_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_incoming_config: {
+        Row: {
+          account_sid: string
+          auth_token_secret_name: string
+          connector_secret_name: string
+          enabled: boolean
+          phone_number: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_sid: string
+          auth_token_secret_name: string
+          connector_secret_name: string
+          enabled?: boolean
+          phone_number: string
+          tenant_id: string
+        }
+        Update: {
+          account_sid?: string
+          auth_token_secret_name?: string
+          connector_secret_name?: string
+          enabled?: boolean
+          phone_number?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_incoming_config_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_incoming_receipts: {
+        Row: {
+          complete: boolean
+          employee_id: string | null
+          media_count: number
+          message_id: string
+          notification_status: string
+          sender_kind: string
+          tenant_id: string
+          twilio_sid: string
+        }
+        ComputedFields: never
+        Insert: {
+          complete?: boolean
+          employee_id?: string | null
+          media_count: number
+          message_id: string
+          notification_status?: string
+          sender_kind: string
+          tenant_id: string
+          twilio_sid: string
+        }
+        Update: {
+          complete?: boolean
+          employee_id?: string | null
+          media_count?: number
+          message_id?: string
+          notification_status?: string
+          sender_kind?: string
+          tenant_id?: string
+          twilio_sid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_incoming_receipts_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "sms_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_incoming_receipts_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sms_messages: {
         Row: {
           body: string
@@ -5675,6 +5820,17 @@ export type Database = {
       purge_expired_gps: { Args: { _tenant: string }; Returns: number }
       recalc_invoice_totals: { Args: { _invoice: string }; Returns: undefined }
       recalc_job_hours: { Args: { _job: string }; Returns: undefined }
+      receive_sms_once: {
+        Args: {
+          _body: string
+          _from: string
+          _media_count: number
+          _sid: string
+          _tenant: string
+          _to: string
+        }
+        Returns: string
+      }
       record_invoice_payment: {
         Args: {
           _amount_cents: number

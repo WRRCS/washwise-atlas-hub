@@ -45,7 +45,7 @@ export const getRouter = () => {
           queryClient: queryClient as never,
           persister: createSyncStoragePersister({ storage: scopedStorage, key }),
           maxAge: 1000 * 60 * 60 * 24 * 7,
-          dehydrateOptions: { shouldDehydrateQuery: query => active && query.state.status === "success" && !["job-photos", "invoice-photos"].includes(String(query.queryKey[0])) },
+          dehydrateOptions: { shouldDehydrateQuery: query => active && query.state.status === "success" && !["job-photos", "invoice-photos", "sms-attachment-url"].includes(String(query.queryKey[0])) },
         });
       } catch {
         /* offline cache is best-effort */
