@@ -84,3 +84,51 @@ export const rotateGodaddyWebhookToken = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { token, tenant_id: prof.tenant_id };
   });
+
+export type WebsiteAckSettings = {
+  enabled: boolean;
+  can_manage: boolean;
+  changed_at: string | null;
+  changed_by_name: string | null;
+  business_name: string; sign_off: string; reply_to: string; phone: string; website: string; logo_url: string; accent_color: string;
+};
+
+async function readWebsiteAck(context: { supabase: any }): Promise<WebsiteAckSettings> {
+  const [{ data: row }, { data: manage }] = await Promise.all([
+    context.supabase.from("website_ack_settings").select("enabled, changed_at, changed_by, business_name, sign_off, reply_to, phone, website, logo_url, accent_color").maybeSingle(),
+    context.supabase.rpc("is_owner_or_manager"),
+  ]);
+  let name: string | null = null;
+  if (row?.changed_by) {
+    const { data: who } = await context.supabase.from("profiles").select("full_name").eq("id", row.changed_by).maybeSingle();
+    name = who?.full_name ?? null;
+  }
+  return {
+    // Anything other than a saved "on" for this business counts as off.
+    enabled: row?.enabled === true, can_manage: manage === true,
+    changed_at: row?.changed_at ?? null, changed_by_name: name,
+    business_name: row?.business_name ?? "", sign_off: row?.sign_off ?? "", reply_to: row?.reply_to ?? "", phone: row?.phone ?? "",
+    website: row?.website ?? "", logo_url: row?.logo_url ?? "", accent_color: row?.accent_color ?? "",
+  };
+}
+
+export const getWebsiteAckSettings = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<WebsiteAckSettings> => readWebsiteAck(context));
+
+const ackDetail = z.string().max(500);
+/** Changes this business's own estimate acknowledgment switch or wording details; the database checks the role and requires the approval tick to switch on. */
+export const saveWebsiteAckSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    enabled: z.boolean().optional(),
+    confirmed: z.boolean().default(false),
+    details: z.object({ business_name: ackDetail, sign_off: ackDetail, reply_to: ackDetail, phone: ackDetail, website: ackDetail, logo_url: ackDetail, accent_color: ackDetail }).optional(),
+  }).refine((v) => v.enabled !== true || v.confirmed, "Confirm that automatic acknowledgments are approved.").parse(input))
+  .handler(async ({ data, context }): Promise<WebsiteAckSettings> => {
+    const { error } = await (context.supabase as any).rpc("save_website_ack_settings", {
+      p_enabled: data.enabled ?? null, p_confirmed: data.confirmed, p_details: data.details ?? null,
+    });
+    if (error) throw new Error(["42501", "22023"].includes(error.code) ? error.message : "The setting could not be saved. Nothing was changed.");
+    return readWebsiteAck(context);
+  });

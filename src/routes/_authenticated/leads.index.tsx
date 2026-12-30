@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useBusinessTz } from "@/hooks/use-business-tz";
-import { LEAD_STATUS_META } from "@/lib/website-lead-contract";
+import { LEAD_STATUS_META, ackDisplay } from "@/lib/website-lead-contract";
 import { PageHeader } from "@/components/app-shell";
 import { LogLeadDialog } from "@/components/log-lead-dialog";
 import {
@@ -201,6 +201,9 @@ function LeadsPage() {
                       >
                         {STATUS_META[l.status].label}
                       </span>
+                      {(() => { const ack = ackDisplay(l.ack_status, l.ack_claimed_at); return ack?.canRetry ? (
+                        <span className={`mt-1 block w-fit px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${ack.className}`}>Email: {ack.label}</span>
+                      ) : null; })()}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground hidden md:table-cell">
                       {l.assigned_to_name ?? "Unassigned"}

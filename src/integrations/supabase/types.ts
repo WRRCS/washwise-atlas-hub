@@ -2512,6 +2512,12 @@ export type Database = {
       }
       leads: {
         Row: {
+          ack_attempts: number
+          ack_claimed_at: string | null
+          ack_error: string | null
+          ack_key_seq: number
+          ack_status: string | null
+          ack_status_at: string | null
           assigned_to: string | null
           city: string | null
           cleaning_frequency: string | null
@@ -2536,6 +2542,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ack_attempts?: number
+          ack_claimed_at?: string | null
+          ack_error?: string | null
+          ack_key_seq?: number
+          ack_status?: string | null
+          ack_status_at?: string | null
           assigned_to?: string | null
           city?: string | null
           cleaning_frequency?: string | null
@@ -2559,6 +2571,12 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          ack_attempts?: number
+          ack_claimed_at?: string | null
+          ack_error?: string | null
+          ack_key_seq?: number
+          ack_status?: string | null
+          ack_status_at?: string | null
           assigned_to?: string | null
           city?: string | null
           cleaning_frequency?: string | null
@@ -5450,6 +5468,63 @@ export type Database = {
           },
         ]
       }
+      website_ack_settings: {
+        Row: {
+          accent_color: string | null
+          business_name: string | null
+          changed_at: string | null
+          changed_by: string | null
+          enabled: boolean
+          logo_url: string | null
+          max_per_address_per_day: number
+          max_per_day: number
+          phone: string | null
+          reply_to: string | null
+          sign_off: string | null
+          tenant_id: string
+          website: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          accent_color?: string | null
+          business_name?: string | null
+          changed_at?: string | null
+          changed_by?: string | null
+          enabled?: boolean
+          logo_url?: string | null
+          max_per_address_per_day?: number
+          max_per_day?: number
+          phone?: string | null
+          reply_to?: string | null
+          sign_off?: string | null
+          tenant_id: string
+          website?: string | null
+        }
+        Update: {
+          accent_color?: string | null
+          business_name?: string | null
+          changed_at?: string | null
+          changed_by?: string | null
+          enabled?: boolean
+          logo_url?: string | null
+          max_per_address_per_day?: number
+          max_per_day?: number
+          phone?: string | null
+          reply_to?: string | null
+          sign_off?: string | null
+          tenant_id?: string
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "website_ack_settings_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       work_clock_entries: {
         Row: {
           activity_type: string
@@ -5705,6 +5780,7 @@ export type Database = {
         Args: { _actor?: string; _employee: string; _kind: string }
         Returns: string
       }
+      claim_website_ack_retry: { Args: { p_lead: string }; Returns: Json }
       client_billing_contact: {
         Args: { _client: string }
         Returns: {
@@ -5775,6 +5851,10 @@ export type Database = {
       }
       ensure_my_job_checklist: { Args: { _job: string }; Returns: Json }
       ensure_practice_tenant: { Args: { _real: string }; Returns: string }
+      finish_website_ack: {
+        Args: { p_error?: string; p_lead: string; p_status: string }
+        Returns: boolean
+      }
       get_client_retention: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5984,6 +6064,10 @@ export type Database = {
         Args: { p_data: Json; p_submission: string; p_tenant: string }
         Returns: string
       }
+      receive_website_lead_with_ack: {
+        Args: { p_data: Json; p_submission: string; p_tenant: string }
+        Returns: Json
+      }
       record_invoice_payment: {
         Args: {
           _amount_cents: number
@@ -6140,6 +6224,10 @@ export type Database = {
         Args: { _item: string; _job: string; _level: string; _quantity: number }
         Returns: undefined
       }
+      save_website_ack_settings: {
+        Args: { p_confirmed?: boolean; p_details?: Json; p_enabled?: boolean }
+        Returns: boolean
+      }
       set_cleaner_hours: {
         Args: { _employee: string; _end: string; _job: string; _start: string }
         Returns: Json
@@ -6217,6 +6305,7 @@ export type Database = {
           service_name: string
         }[]
       }
+      website_ack_payload: { Args: { p_lead: string }; Returns: Json }
       website_lead_matches: {
         Args: { p_lead: string }
         Returns: {

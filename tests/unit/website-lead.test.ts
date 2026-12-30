@@ -6,13 +6,13 @@ const submission = { submission_id: "fictional-1", name: "Fictional Customer", e
 function store(enabled = true) {
  const chain: any = {}; for (const key of ["select", "eq"]) chain[key] = vi.fn(() => chain);
  chain.maybeSingle = vi.fn(async () => ({ data: { settings: { webhook_token: "fictional-private-token" }, is_connected: enabled } }));
- return { from: vi.fn(() => chain), rpc: vi.fn(async () => ({ data: "fictional-lead", error: null })) };
+ return { from: vi.fn(() => chain), rpc: vi.fn(async () => ({ data: { lead_id: "fictional-lead", is_new: true, send: false }, error: null })) };
 }
 function request(data: unknown = submission, token = "fictional-private-token") { return new Request(`https://example.com/api/public/hooks/lead/${tenant}?token=${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) }); }
 describe("website estimate intake", () => {
  it("keeps complete fields and lengthy notes with stable retry identity", async () => {
   const db = store(); const r = await handleWebsiteLead(request(), tenant, db);
-  expect(r.status).toBe(200); expect(db.rpc).toHaveBeenCalledWith("receive_website_lead", { p_tenant: tenant, p_submission: submission.submission_id, p_data: submission });
+  expect(r.status).toBe(200); expect(db.rpc).toHaveBeenCalledWith("receive_website_lead_with_ack", { p_tenant: tenant, p_submission: submission.submission_id, p_data: submission });
   expect(db.from.mock.calls.map(([table]) => table)).toEqual(["integrations"]);
  });
  it("maps the website's original field names without losing submitted data", () => {

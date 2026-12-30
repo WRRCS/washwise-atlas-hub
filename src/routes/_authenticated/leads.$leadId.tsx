@@ -3,10 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LEAD_STATUS_META } from "@/lib/website-lead-contract";
+import { LEAD_STATUS_META, ackDisplay } from "@/lib/website-lead-contract";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
-import { getLead, updateLeadStatus, convertLeadToClient, leadSourceLabel, type LeadStatus } from "@/lib/leads.functions";
+import { getLead, updateLeadStatus, convertLeadToClient, retryLeadAcknowledgment, leadSourceLabel, type LeadStatus } from "@/lib/leads.functions";
 import { ArrowLeft, Check, UserCheck, Phone, Mail, MapPin } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/leads/$leadId")({
@@ -33,6 +33,7 @@ function LeadDetailPage() {
   const getFn = useServerFn(getLead);
   const updateFn = useServerFn(updateLeadStatus);
   const convertFn = useServerFn(convertLeadToClient);
+  const retryAckFn = useServerFn(retryLeadAcknowledgment);
 
   const { data: lead, isLoading } = useQuery({
     queryKey: ["lead", leadId],
@@ -77,6 +78,22 @@ function LeadDetailPage() {
     } finally { setBusy(false); }
   };
 
+  const resendAck = async () => {
+    if (!window.confirm(`Send the estimate acknowledgment email to ${lead?.email ?? "this lead"} again? If the earlier one did go out, a second copy is not sent.`)) return;
+    setBusy(true);
+    try {
+      const r = await retryAckFn({ data: { id: leadId } });
+      if (r.status === "sent") toast.success("Acknowledgment accepted by the email service");
+      else toast.error(r.status === "failed" ? "The acknowledgment was not sent" : "Delivery is still unconfirmed");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Nothing was sent");
+    } finally {
+      setBusy(false);
+      qc.invalidateQueries({ queryKey: ["lead", leadId] });
+      qc.invalidateQueries({ queryKey: ["leads"] });
+    }
+  };
+
   if (isLoading) return <div className="p-8 text-sm text-muted-foreground">Loading…</div>;
   if (!lead) return <div className="p-8 text-sm text-muted-foreground">Lead not found.</div>;
 
@@ -91,6 +108,7 @@ function LeadDetailPage() {
     client?.service_address ??
     (typeof payload.address === "string" ? payload.address : null);
   const fmt = (date: string) => new Intl.DateTimeFormat("en-US", { timeZone: lead.timezone, dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
+  const ack = ackDisplay(lead.ack_status, lead.ack_claimed_at);
   const timeline: { label: string; content: string }[] = [];
   if (lead.notes) {
     for (const entry of String(lead.notes).split(/\n\n+/)) {
@@ -138,6 +156,20 @@ function LeadDetailPage() {
             </>)}
           </div>
         </div>
+
+        {ack && <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 space-y-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <h3 className="text-sm font-semibold min-w-0">Estimate acknowledgment email</h3>
+            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${ack.className}`}>{ack.label}</span>
+          </div>
+          <p className="text-sm text-muted-foreground">{ack.help}</p>
+          {lead.ack_error && ack.canRetry && <p className="text-sm">{lead.ack_error}</p>}
+          <p className="text-xs text-muted-foreground">
+            {lead.ack_status_at ? `${ack.label} as of ${fmt(lead.ack_status_at)} (${lead.timezone})` : ""}
+            {lead.ack_attempts > 1 ? ` · ${lead.ack_attempts} attempts` : ""}
+          </p>
+          {ack.canRetry && <Button variant="outline" disabled={busy} onClick={resendAck}>Send acknowledgment again</Button>}
+        </div>}
 
         {lead.matches.length > 0 && <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 space-y-3">
           <h3 className="text-sm font-semibold">Potential existing customers</h3>

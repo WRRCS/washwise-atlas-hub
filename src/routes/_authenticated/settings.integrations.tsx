@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Copy, Check, Link2, Building2, CreditCard, Wallet, Globe, Home, RefreshCw, AlertTriangle, MessageSquare } from "lucide-react";
 import { getOutgoingMmsSetting, setOutgoingMms } from "@/lib/sms.functions";
+import { getWebsiteAckSettings, saveWebsiteAckSettings, type WebsiteAckSettings } from "@/lib/integrations.functions";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -274,7 +275,7 @@ function GodaddySection({ row, onChanged }: { row: IntegrationRow; onChanged: ()
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Website lead capture</p>
           <p className="text-xs text-muted-foreground mt-1">
             Keep this existing URL private. Your website service can forward mapped submissions here.
-            Phase 1 saves Leads only, never creates customers automatically, and sends or queues no email alerts.
+            Submissions are saved as Leads only and never create customers automatically. The only email is the optional customer acknowledgment below.
             Keep Cloudflare forwarding disabled until publication and explicit approval. Existing Outlook delivery stays unchanged.
           </p>
         </div>
@@ -310,6 +311,113 @@ function GodaddySection({ row, onChanged }: { row: IntegrationRow; onChanged: ()
           </Button>
         )}
       </div>
+      <WebsiteAckSection />
+    </div>
+  );
+}
+
+const ACK_FIELDS = [
+  ["business_name", "Business name shown to customers"], ["reply_to", "Replies go to"], ["phone", "Phone in the sign-off"],
+  ["website", "Website in the sign-off"], ["logo_url", "Logo web address"], ["accent_color", "Color (for example #0b6e4f)"],
+] as const;
+type AckDetails = Pick<WebsiteAckSettings, "business_name" | "sign_off" | "reply_to" | "phone" | "website" | "logo_url" | "accent_color">;
+
+function WebsiteAckSection() {
+  const qc = useQueryClient();
+  const getFn = useServerFn(getWebsiteAckSettings);
+  const saveFn = useServerFn(saveWebsiteAckSettings);
+  const { data, isLoading } = useQuery({ queryKey: ["website-ack-settings"], queryFn: () => getFn() });
+  const [asking, setAsking] = useState(false);
+  const [approved, setApproved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState<AckDetails | null>(null);
+  const enabled = data?.enabled === true;
+  const details: AckDetails | null = draft ?? data ?? null;
+
+  const save = async (input: { enabled?: boolean; details?: AckDetails }, done: string) => {
+    setSaving(true);
+    try {
+      const saved = await saveFn({ data: { ...input, confirmed: input.enabled === true && approved } });
+      qc.setQueryData(["website-ack-settings"], saved);
+      if (input.details) setDraft(null);
+      toast.success(input.enabled === undefined ? done : saved.enabled ? "Estimate acknowledgments are on" : "Estimate acknowledgments are off");
+      setAsking(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The setting could not be saved.");
+    } finally { setSaving(false); setApproved(false); }
+  };
+
+  return (
+    <div className="p-4 rounded-lg bg-clay-50 ring-1 ring-black/5 space-y-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <div className="min-w-0">
+          <Label htmlFor="website-ack" className="font-medium">Enable Website Estimate Acknowledgments</Label>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {isLoading ? "Checking…" : enabled
+              ? "On — each new website estimate request with an email address gets one acknowledgment email."
+              : "Off — no acknowledgment emails are sent. Website leads are still saved."}
+          </p>
+          {data?.changed_at && (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Last turned {enabled ? "on" : "off"} by {data.changed_by_name ?? "a team member"} on {new Date(data.changed_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.
+            </p>
+          )}
+          {data && !data.can_manage && <p className="text-xs text-muted-foreground mt-0.5">Only owners and managers can change this.</p>}
+        </div>
+        <Switch
+          id="website-ack"
+          checked={enabled}
+          disabled={isLoading || saving || !data?.can_manage}
+          onCheckedChange={(next) => { if (next) { setApproved(false); setAsking(true); } else void save({ enabled: false }, ""); }}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        This setting applies to this business only. Repeated deliveries of the same request, hand-entered leads, earlier leads and Practice Mode never send an email.
+        Each email carries an unsubscribe link; someone who uses it stops receiving every app email from this business except sign-in emails.
+      </p>
+      {details && data?.can_manage && (
+        <details className="text-xs">
+          <summary className="cursor-pointer font-medium text-foreground">Email details for this business</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {ACK_FIELDS.map(([key, label]) => (
+              <label key={key} className="grid gap-1 min-w-0">
+                <span className="text-muted-foreground">{label}</span>
+                <input value={details[key]} maxLength={500} onChange={(e) => setDraft({ ...details, [key]: e.target.value })}
+                  className="px-3 py-2 rounded-lg bg-background border border-input text-sm min-w-0" />
+              </label>
+            ))}
+            <label className="grid gap-1 sm:col-span-2">
+              <span className="text-muted-foreground">Sign-off (one line each)</span>
+              <textarea value={details.sign_off} rows={2} maxLength={300} onChange={(e) => setDraft({ ...details, sign_off: e.target.value })}
+                className="px-3 py-2 rounded-lg bg-background border border-input text-sm" />
+            </label>
+          </div>
+          <Button variant="outline" className="mt-3" disabled={!draft || saving} onClick={() => draft && void save({ details: draft }, "Email details saved")}>
+            {saving ? "Saving…" : "Save email details"}
+          </Button>
+        </details>
+      )}
+
+      <AlertDialog open={asking} onOpenChange={(open) => { if (!saving) { setAsking(open); if (!open) setApproved(false); } }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Enable website estimate acknowledgments?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-sm">
+                <p>From now on, each new website estimate request with an email address automatically receives one acknowledgment email from this business. Requests received earlier are not emailed. Your name and the time are recorded.</p>
+                <label className="flex items-start gap-2 text-foreground">
+                  <Checkbox className="mt-0.5" checked={approved} onCheckedChange={(v) => setApproved(v === true)} />
+                  <span>I approve sending this automatic acknowledgment to people who submit a website estimate request.</span>
+                </label>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
+            <Button onClick={() => void save({ enabled: true }, "")} disabled={!approved || saving}>{saving ? "Saving…" : "Enable acknowledgments"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

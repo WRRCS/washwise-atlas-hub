@@ -70,6 +70,8 @@ export type LeadRow = {
   client_email: string | null;
   client_phone: string | null;
   needs_reply: boolean;
+  ack_status: string | null;
+  ack_claimed_at: string | null;
 };
 
 async function getTenant(context: { supabase: any; userId: string }): Promise<string> {
@@ -111,7 +113,7 @@ export const listLeads = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<LeadRow[]> => {
     let q = context.supabase
       .from("leads")
-      .select("id, client_id, source, status, assigned_to, service_interest, notes, last_contacted_at, created_at, submitted_at, name, email, phone, assignee:profiles!leads_assigned_to_fkey(full_name), client:clients(id, first_name, last_name)")
+      .select("id, client_id, source, status, assigned_to, service_interest, notes, last_contacted_at, created_at, submitted_at, name, email, phone, ack_status, ack_claimed_at, assignee:profiles!leads_assigned_to_fkey(full_name), client:clients(id, first_name, last_name)")
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .range(data.offset, data.offset + 49);
@@ -150,6 +152,8 @@ export const listLeads = createServerFn({ method: "POST" })
       client_email: r.email ?? contacts.get(r.client_id)?.email ?? null,
       client_phone: r.phone ?? contacts.get(r.client_id)?.phone ?? null,
       needs_reply: needsReply(r.status, r.last_contacted_at, r.created_at),
+      ack_status: r.ack_status ?? null,
+      ack_claimed_at: r.ack_claimed_at ?? null,
     }));
   });
 
@@ -211,7 +215,7 @@ export const getLead = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("leads")
-      .select("id, tenant_id, client_id, source, status, assigned_to, service_interest, notes, payload, last_contacted_at, created_at, updated_at, submitted_at, city, cleaning_frequency, property_size, requested_service_date, name, email, phone, assignee:profiles!leads_assigned_to_fkey(full_name), client:clients(id, first_name, last_name, service_address)")
+      .select("id, tenant_id, client_id, source, status, assigned_to, service_interest, notes, payload, last_contacted_at, created_at, updated_at, submitted_at, city, cleaning_frequency, property_size, requested_service_date, name, email, phone, ack_status, ack_status_at, ack_claimed_at, ack_attempts, ack_error, assignee:profiles!leads_assigned_to_fkey(full_name), client:clients(id, first_name, last_name, service_address)")
       .eq("id", data.id)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -319,6 +323,20 @@ export const convertLeadToClient = createServerFn({ method: "POST" })
     const { data: clientId, error } = await context.supabase.rpc("convert_website_lead", { p_lead: data.id, ...(data.client_id ? { p_client: data.client_id } : {}) });
     if (error) throw new Error(error.message);
     return { ok: true, client_id: clientId };
+  });
+
+/** Sends a failed or unconfirmed website acknowledgment again. The database checks the role, the business, the switch and the status first. */
+export const retryLeadAcknowledgment = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    (await import("@/lib/practice.server")).blockInPractice("nothing real is sent.");
+    const { data: claim, error } = await context.supabase.rpc("claim_website_ack_retry", { p_lead: data.id });
+    if (error || !claim) throw new Error(error && ["42501", "22023", "P0002"].includes(error.code) ? error.message : "The acknowledgment could not be sent again. Nothing was sent.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { deliverAck } = await import("@/lib/website-ack.server");
+    const outcome = await deliverAck(supabaseAdmin, claim as never);
+    return { status: outcome.status };
   });
 
 export const countNewWebsiteLeads = createServerFn({ method: "GET" })

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { normalizeWebsiteLead } from "./website-lead-contract";
+import { deliverAck, type AckSender } from "./website-ack.server";
 
-export async function handleWebsiteLead(request: Request, tenantId: string, admin: any): Promise<Response> {
+export async function handleWebsiteLead(request: Request, tenantId: string, admin: any, send?: AckSender): Promise<Response> {
   if (!z.string().uuid().safeParse(tenantId).success) return new Response("Not found", { status: 404 });
   const token = new URL(request.url).searchParams.get("token") ?? "";
   const { data: integ, error } = await admin.from("integrations").select("settings, is_connected")
@@ -29,10 +30,13 @@ export async function handleWebsiteLead(request: Request, tenantId: string, admi
     const raw = ct.includes("application/json") ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
     payload = normalizeWebsiteLead(raw);
   } catch { return new Response("Invalid submission: name and stable submission_id are required", { status: 400 }); }
-  const { error: saved } = await admin.rpc("receive_website_lead", {
+  const { data: lead, error: saved } = await admin.rpc("receive_website_lead_with_ack", {
     p_tenant: tenantId, p_submission: payload.submission_id, p_data: payload,
   });
   if (saved) return new Response("Could not save submission; please retry", { status: 503 });
-  // Outlook delivery belongs to the website. No customer inserts or notifications here.
+  // Outlook delivery belongs to the website; no customers are created here. The database marks an acknowledgment as due
+  // only for the request that created a new lead while this business's switch is on, so repeats never email twice.
+  // The lead is already saved: an email problem is recorded on the lead and never turns this into a retry.
+  if (lead?.send === true) await deliverAck(admin, lead, send);
   return Response.json({ ok: true });
 }

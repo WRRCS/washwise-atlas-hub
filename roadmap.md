@@ -275,3 +275,11 @@
 
 ## Outgoing MMS activation switch (Dec 30 2026)
 - [x] Per-business Enable Outgoing MMS switch (off by default), server and database enforced, confirmation + permanent who/when history. Unit, rollback-only database, simulated desktop/phone and direct-request checks pass; review clean. Unpublished; switch left off.
+
+## Website Estimate Phase 2 — customer acknowledgment (Dec 30 2026)
+- [x] Approved-wording branded acknowledgment email, per-business details, reply address, switch off by default with approval tick and who/when.
+- [x] Sent only for a genuinely new website lead with a valid address; duplicates, earlier/manual leads, other businesses and Practice Mode never emailed; lead kept on failure.
+- [x] Lead status (Pending, Sent, Failed, Delivery Unconfirmed, No Email, Disabled) with time, safe administrator retry, daily caps 2 per address / 50 per business.
+- [x] 648 tests, rollback-only database checks, simulated desktop/phone checks and email preview; no real email sent, unpublished, switch off.
+- [ ] Activation: waits for Leslie's approval of the preview, publication, then turning the switch on and Cloudflare forwarding by the website maintainer.
+- [ ] First real acknowledgment (real delivery is untested until Leslie authorizes one send).

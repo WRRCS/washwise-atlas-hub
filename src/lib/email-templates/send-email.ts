@@ -23,6 +23,8 @@ export interface SendTemplateEmailOptions {
   /** Dedupes retries of the same logical send; defaults to a random UUID (no dedupe). */
   idempotencyKey?: string
   replyTo?: string
+  /** Business name shown as the sender; the sending address itself stays the project's verified one. */
+  fromName?: string
 }
 
 /**
@@ -70,7 +72,7 @@ export async function sendTemplateEmail(
     await sendEmailOrPreview(
       {
         to: recipient,
-        from: { name: SITE_NAME, address: `info@${FROM_DOMAIN}` },
+        from: { name: options.fromName || SITE_NAME, address: `info@${FROM_DOMAIN}` },
         sender_domain: SENDER_DOMAIN,
         subject,
         html,
