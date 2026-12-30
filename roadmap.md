@@ -264,5 +264,5 @@
 
 ## Outgoing picture messages
 - [x] Send text, pictures or both from Messages with preview, confirmation, statuses and safe retry
-- [ ] Verify with simulated messages on desktop and phone
+- [x] Verify with simulated messages on desktop and phone
 - [ ] First real picture message after Leslie approves activation
