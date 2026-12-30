@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { startOutgoing, retryOutgoing, outgoingPicturePath, TextRejected, SMS_OUT_MAX_PICTURE_BYTES, type OutgoingStore, type OutgoingTransport, type OutgoingRow, type OutgoingPicture } from '../../src/lib/sms-outgoing.server';
+import { startOutgoing, retryOutgoing, outgoingPicturePath, TextRejected, MMS_AWAITING_ACTIVATION, SMS_OUT_MAX_PICTURE_BYTES, type OutgoingStore, type OutgoingTransport, type OutgoingRow, type OutgoingPicture } from '../../src/lib/sms-outgoing.server';
 import { fitWithin, SMS_PICTURE_MAX_EDGE } from '../../src/lib/sms-image';
 
 // Fictional values only. No live service calls or database rows.
@@ -8,7 +8,8 @@ const other = '00000000-0000-4000-8000-000000000020';
 const key = '11111111-1111-4111-8111-111111111111';
 const start = new Date('2026-12-30T06:00:00Z');
 
-function harness(opts: { send?: OutgoingTransport['send']; find?: OutgoingTransport['find'] } = {}) {
+function harness(opts: { send?: OutgoingTransport['send']; find?: OutgoingTransport['find']; mms?: (tenant: string) => boolean } = {}) {
+  const mms = { on: opts.mms ?? (() => true) };
   const rows: (OutgoingRow & { send_key: string })[] = [];
   const pics = new Map<string, OutgoingPicture[]>();
   const uploaded = new Map<string, { size: number; jpeg: boolean }>();
@@ -27,11 +28,12 @@ function harness(opts: { send?: OutgoingTransport['send']; find?: OutgoingTransp
     savePictures: async (_t, id, items) => { pics.set(id, items); },
     pictureInfo: async (path) => uploaded.get(path) ?? null,
     signedUrls: async (paths) => paths.map(p => `https://storage.invalid/${p}?token=fictional`),
+    picturesEnabled: async (t) => mms.on(t),
   };
   const transport = { send: vi.fn(opts.send ?? (async () => 'SM' + 'a'.repeat(32))), find: vi.fn(opts.find ?? (async () => null)) };
   const ctx = { store, transport, now: () => new Date(clock) };
   const input = (over: Partial<Parameters<typeof startOutgoing>[1]> = {}) => ({ tenantId: tenant, userId: 'u1', clientId: null, to: '+12025550101', from: '+12025550100', body: 'Fictional', sendKey: key, mediaCount: 0, ...over });
-  return { ctx, rows, pics, uploaded, transport, input, advance: (ms: number) => { clock += ms; } };
+  return { ctx, rows, pics, uploaded, transport, input, mms, advance: (ms: number) => { clock += ms; } };
 }
 
 describe('outgoing business texts and pictures', () => {
@@ -158,5 +160,71 @@ describe('outgoing business texts and pictures', () => {
     expect(fitWithin(3000, 4000, SMS_PICTURE_MAX_EDGE)).toEqual({ width: 1200, height: 1600 });
     expect(fitWithin(800, 600, SMS_PICTURE_MAX_EDGE)).toEqual({ width: 800, height: 600 });
     expect(() => fitWithin(0, 0, SMS_PICTURE_MAX_EDGE)).toThrow();
+  });
+});
+
+describe('Enable Outgoing MMS switch', () => {
+  const off = () => false;
+  const retry = (h: ReturnType<typeof harness>, id: string) => retryOutgoing(h.ctx, { tenantId: tenant, userId: 'u1', messageId: id });
+
+  it('refuses a new picture message while off, saving and sending nothing', async () => {
+    const h = harness({ mms: off });
+    h.uploaded.set(outgoingPicturePath(tenant, key, 0), { size: 300_000, jpeg: true });
+    await expect(startOutgoing(h.ctx, h.input({ mediaCount: 1 }))).rejects.toThrow(MMS_AWAITING_ACTIVATION);
+    expect(h.rows).toHaveLength(0);
+    expect(h.transport.send).not.toHaveBeenCalled();
+  });
+
+  it('still sends ordinary texts while off', async () => {
+    const h = harness({ mms: off });
+    expect(await startOutgoing(h.ctx, h.input())).toMatchObject({ ok: true, status: 'sent' });
+    expect(h.transport.send.mock.calls[0]![0].mediaUrls).toEqual([]);
+  });
+
+  it('does not send a saved picture message on retry or on a repeated send after it is switched off', async () => {
+    const h = harness({ send: async () => { throw new TextRejected('Fictional refusal'); } });
+    h.uploaded.set(outgoingPicturePath(tenant, key, 0), { size: 300_000, jpeg: true });
+    await startOutgoing(h.ctx, h.input({ mediaCount: 1 }));
+    h.mms.on = off;
+    expect(await retry(h, h.rows[0]!.id)).toMatchObject({ ok: false, status: 'failed', message: MMS_AWAITING_ACTIVATION });
+    expect(await startOutgoing(h.ctx, h.input({ mediaCount: 1 }))).toMatchObject({ ok: false, message: MMS_AWAITING_ACTIVATION });
+    expect(h.transport.send).toHaveBeenCalledTimes(1);
+    expect(h.rows).toHaveLength(1);
+  });
+
+  it('does not resend an unconfirmed picture message while off', async () => {
+    const h = harness({ send: async () => { throw new Error('network'); } });
+    h.uploaded.set(outgoingPicturePath(tenant, key, 0), { size: 300_000, jpeg: true });
+    await startOutgoing(h.ctx, h.input({ mediaCount: 1 }));
+    h.mms.on = off;
+    expect(await retry(h, h.rows[0]!.id)).toMatchObject({ ok: false, message: MMS_AWAITING_ACTIVATION });
+    expect(h.transport.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates no copy of a carrier-failed picture message while off', async () => {
+    const h = harness();
+    h.uploaded.set(outgoingPicturePath(tenant, key, 0), { size: 300_000, jpeg: true });
+    await startOutgoing(h.ctx, h.input({ mediaCount: 1 }));
+    h.rows[0]!.status = 'undelivered';
+    h.mms.on = off;
+    expect(await retry(h, h.rows[0]!.id)).toMatchObject({ ok: false, message: MMS_AWAITING_ACTIVATION });
+    expect(h.rows).toHaveLength(1);
+    expect(h.transport.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a setting that cannot be read as off', async () => {
+    const h = harness({ mms: () => { throw new Error('unreadable'); } });
+    h.uploaded.set(outgoingPicturePath(tenant, key, 0), { size: 300_000, jpeg: true });
+    await expect(startOutgoing(h.ctx, h.input({ mediaCount: 1 }))).rejects.toThrow(MMS_AWAITING_ACTIVATION);
+    expect(h.transport.send).not.toHaveBeenCalled();
+  });
+
+  it("one business's approval never enables another business", async () => {
+    const h = harness({ mms: (t) => t === other });
+    h.uploaded.set(outgoingPicturePath(tenant, key, 0), { size: 300_000, jpeg: true });
+    h.uploaded.set(outgoingPicturePath(other, key, 0), { size: 300_000, jpeg: true });
+    await expect(startOutgoing(h.ctx, h.input({ mediaCount: 1 }))).rejects.toThrow(MMS_AWAITING_ACTIVATION);
+    expect(await startOutgoing(h.ctx, h.input({ tenantId: other, mediaCount: 1 }))).toMatchObject({ ok: true });
+    expect(h.transport.send).toHaveBeenCalledTimes(1);
   });
 });

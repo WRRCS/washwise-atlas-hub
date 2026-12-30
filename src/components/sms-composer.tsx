@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { sendSms, prepareSmsPictures, listClientPhotosForSms } from "@/lib/sms.functions";
+import { sendSms, prepareSmsPictures, listClientPhotosForSms, getOutgoingMmsSetting } from "@/lib/sms.functions";
 import { prepareSmsPicture, SMS_PICTURE_LIMIT } from "@/lib/sms-image";
 
 type Picture = { id: string; blob: Blob; preview: string };
@@ -17,6 +17,10 @@ type Props = { clientId: string | null; number: string; recipientName: string | 
 export function SmsComposer({ clientId, number, recipientName, onChanged }: Props) {
   const sendFn = useServerFn(sendSms);
   const prepareFn = useServerFn(prepareSmsPictures);
+  const settingFn = useServerFn(getOutgoingMmsSetting);
+  // Pictures are offered only once this business has switched picture messaging on; the server enforces it either way.
+  const setting = useQuery({ queryKey: ["sms-mms-setting"], queryFn: () => settingFn() });
+  const picturesOn = setting.data?.enabled === true;
   const [draft, setDraft] = useState("");
   const [pictures, setPictures] = useState<Picture[]>([]);
   const [busy, setBusy] = useState(0);
@@ -93,7 +97,8 @@ export function SmsComposer({ clientId, number, recipientName, onChanged }: Prop
           {busy > 0 && <li className="grid size-18 shrink-0 place-items-center rounded-lg bg-muted text-[10px] text-muted-foreground">Preparing…</li>}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
+      {!picturesOn && !setting.isLoading && <p className="text-xs text-muted-foreground">Picture messaging is awaiting activation. Text messages send as usual.</p>}
+      {picturesOn && <div className="flex flex-wrap gap-2">
         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input px-2.5 py-1.5 text-xs font-medium hover:bg-accent">
           <ImagePlus className="size-4" /> Add pictures
           <input type="file" accept="image/*" multiple className="sr-only" onChange={onFiles} disabled={sending} />
@@ -107,7 +112,7 @@ export function SmsComposer({ clientId, number, recipientName, onChanged }: Prop
             <Images className="size-4" /> Cleaning photos
           </Button>
         )}
-      </div>
+      </div>}
       <div className="flex gap-2">
         <textarea
           className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm resize-none"

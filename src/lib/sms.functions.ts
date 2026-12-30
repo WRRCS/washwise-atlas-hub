@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { sendViaTwilio, findSentTwilioMessage } from "@/lib/sms.server";
-import { startOutgoing, retryOutgoing, outgoingStore, outgoingPicturePath, SMS_OUT_MAX_PICTURES } from "@/lib/sms-outgoing.server";
+import { startOutgoing, retryOutgoing, outgoingStore, outgoingPicturePath, SMS_OUT_MAX_PICTURES, MMS_AWAITING_ACTIVATION } from "@/lib/sms-outgoing.server";
 import { mapWithConcurrency } from "@/lib/photo-upload-queue";
 import { normalizePhoneE164 } from "@/lib/phone";
 
@@ -290,6 +290,9 @@ export const prepareSmsPictures = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => z.object({ send_key: z.string().uuid(), count: z.number().int().min(1).max(SMS_OUT_MAX_PICTURES) }).parse(input))
   .handler(async ({ data, context }): Promise<{ exists: boolean; slots: { path: string; token: string }[] }> => {
     const { tenantId } = await requireTexting(context);
+    // No upload slots while this business's picture messaging is off (a failed read counts as off).
+    const { data: setting, error: settingError } = await (context.supabase as any).from("sms_outgoing_settings").select("mms_enabled").eq("tenant_id", tenantId).maybeSingle();
+    if (settingError || setting?.mms_enabled !== true) throw new Error(MMS_AWAITING_ACTIVATION);
     const { data: existing, error } = await (context.supabase as any).from("sms_messages").select("id").eq("tenant_id", tenantId).eq("send_key", data.send_key).maybeSingle();
     if (error) throw new Error("Could not prepare the pictures.");
     // Pictures of a saved message are never replaced.
@@ -303,6 +306,37 @@ export const prepareSmsPictures = createServerFn({ method: "POST" })
       slots.push({ path, token: signed.token });
     }
     return { exists: false, slots };
+  });
+
+export type OutgoingMmsSetting = { enabled: boolean; can_manage: boolean; changed_at: string | null; changed_by_name: string | null };
+
+async function readOutgoingMmsSetting(context: any): Promise<OutgoingMmsSetting> {
+  const { tenantId } = await getTenantAndNumber(context);
+  const { data: canManage } = await context.supabase.rpc("is_owner_or_manager");
+  // Row-level rules show the setting to this business's owners and managers only; anything unreadable counts as off.
+  const { data: row } = await (context.supabase as any).from("sms_outgoing_settings").select("mms_enabled, mms_changed_by, mms_changed_at").eq("tenant_id", tenantId).maybeSingle();
+  let name: string | null = null;
+  if (row?.mms_changed_by) {
+    const { data: who } = await context.supabase.from("profiles").select("full_name").eq("id", row.mms_changed_by).maybeSingle();
+    name = who?.full_name ?? null;
+  }
+  return { enabled: row?.mms_enabled === true, can_manage: canManage === true, changed_at: row?.mms_changed_at ?? null, changed_by_name: name };
+}
+
+/** This business's Enable Outgoing MMS setting. Off until an owner or manager switches it on. */
+export const getOutgoingMmsSetting = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<OutgoingMmsSetting> => readOutgoingMmsSetting(context));
+
+/** Turns picture messaging on or off for the caller's own business; the database checks the role, requires the campaign confirmation and records who and when. */
+export const setOutgoingMms = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ enabled: z.boolean(), campaign_confirmed: z.boolean().default(false) })
+    .refine((v) => !v.enabled || v.campaign_confirmed, "Confirm that campaign coverage has been verified.").parse(input))
+  .handler(async ({ data, context }): Promise<OutgoingMmsSetting> => {
+    const { error } = await (context.supabase as any).rpc("set_outgoing_mms_enabled", { p_enabled: data.enabled, p_campaign_confirmed: data.campaign_confirmed });
+    if (error) throw new Error(error.code === "42501" ? "Only owners and managers can change picture messaging." : "The setting could not be saved. Nothing was changed.");
+    return readOutgoingMmsSetting(context);
   });
 
 export type SmsClientPhoto = { id: string; photo_type: string; uploaded_at: string; thumb_url: string | null; send_url: string };

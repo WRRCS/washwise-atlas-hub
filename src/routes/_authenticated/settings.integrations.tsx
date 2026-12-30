@@ -24,7 +24,11 @@ import {
 } from "@/lib/turno.functions";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Copy, Check, Link2, Building2, CreditCard, Wallet, Globe, Home, RefreshCw, AlertTriangle } from "lucide-react";
+import { Copy, Check, Link2, Building2, CreditCard, Wallet, Globe, Home, RefreshCw, AlertTriangle, MessageSquare } from "lucide-react";
+import { getOutgoingMmsSetting, setOutgoingMms } from "@/lib/sms.functions";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/settings/integrations")({
   head: () => ({ meta: [{title:"Business integrations | WRRCS"},{name:"description",content:"Manage WRRCS business services and Google Photos setup."},{property:"og:title",content:"Business integrations | WRRCS"},{property:"og:description",content:"Manage WRRCS business services and Google Photos setup."},{property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}] }),
@@ -122,8 +126,89 @@ function IntegrationsPage() {
             </div>
           );
         })}
+        <TwilioSection />
       </div>
     </>
+  );
+}
+
+function TwilioSection() {
+  const qc = useQueryClient();
+  const getFn = useServerFn(getOutgoingMmsSetting);
+  const setFn = useServerFn(setOutgoingMms);
+  const { data, isLoading } = useQuery({ queryKey: ["sms-mms-setting"], queryFn: () => getFn() });
+  const [asking, setAsking] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const enabled = data?.enabled === true;
+
+  const save = async (next: boolean) => {
+    setSaving(true);
+    try {
+      const saved = await setFn({ data: { enabled: next, campaign_confirmed: next && verified } });
+      qc.setQueryData(["sms-mms-setting"], saved);
+      toast.success(saved.enabled ? "Picture messaging is on" : "Picture messaging is off");
+      setAsking(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "The setting could not be saved.");
+    } finally { setSaving(false); setVerified(false); }
+  };
+
+  return (
+    <div className="bg-card rounded-xl ring-1 ring-black/5 p-6">
+      <div className="flex items-start gap-4">
+        <div className="size-10 rounded-lg bg-clay-100 grid place-items-center shrink-0">
+          <MessageSquare className="size-5 text-muted-foreground" />
+        </div>
+        <div className="flex-1 min-w-0 space-y-3">
+          <div>
+            <h3 className="font-medium">Twilio</h3>
+            <p className="text-sm text-muted-foreground mt-1">Business text messaging in Messages. This setting applies to this business only.</p>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border/60 p-3">
+            <div className="min-w-0">
+              <Label htmlFor="outgoing-mms" className="font-medium">Enable Outgoing MMS</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {isLoading ? "Checking…" : enabled ? "On — owners and managers can send pictures from Messages." : "Off — picture messaging is awaiting activation. Text messages are not affected."}
+              </p>
+              {data?.changed_at && (
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Last turned {enabled ? "on" : "off"} by {data.changed_by_name ?? "a team member"} on {new Date(data.changed_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.
+                </p>
+              )}
+              {data && !data.can_manage && <p className="text-xs text-muted-foreground mt-0.5">Only owners and managers can change this.</p>}
+            </div>
+            <Switch
+              id="outgoing-mms"
+              checked={enabled}
+              disabled={isLoading || saving || !data?.can_manage}
+              onCheckedChange={(next) => { if (next) { setVerified(false); setAsking(true); } else void save(false); }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <AlertDialog open={asking} onOpenChange={(open) => { if (!saving) { setAsking(open); if (!open) setVerified(false); } }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Enable outgoing picture messages?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-sm">
+                <p>Owners and managers will be able to send pictures to customers from Messages. Each message still needs its own confirmation. Your name and the time are recorded.</p>
+                <label className="flex items-start gap-2 text-foreground">
+                  <Checkbox className="mt-0.5" checked={verified} onCheckedChange={(v) => setVerified(v === true)} />
+                  <span>I have verified that our approved messaging campaign covers picture messages to our customers.</span>
+                </label>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
+            <Button onClick={() => void save(true)} disabled={!verified || saving}>{saving ? "Saving…" : "Enable picture messaging"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }
 

@@ -4140,6 +4140,75 @@ export type Database = {
           },
         ]
       }
+      sms_outgoing_setting_events: {
+        Row: {
+          campaign_confirmed: boolean
+          changed_at: string
+          changed_by: string
+          enabled: boolean
+          id: string
+          setting: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_confirmed?: boolean
+          changed_at?: string
+          changed_by: string
+          enabled: boolean
+          id?: string
+          setting?: string
+          tenant_id: string
+        }
+        Update: {
+          campaign_confirmed?: boolean
+          changed_at?: string
+          changed_by?: string
+          enabled?: boolean
+          id?: string
+          setting?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_outgoing_setting_events_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_outgoing_settings: {
+        Row: {
+          mms_changed_at: string | null
+          mms_changed_by: string | null
+          mms_enabled: boolean
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          mms_changed_at?: string | null
+          mms_changed_by?: string | null
+          mms_enabled?: boolean
+          tenant_id: string
+        }
+        Update: {
+          mms_changed_at?: string | null
+          mms_changed_by?: string | null
+          mms_enabled?: boolean
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_outgoing_settings_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sop_attachments: {
         Row: {
           caption: string | null
@@ -6083,6 +6152,10 @@ export type Database = {
       set_my_phone_sharing: {
         Args: { _phone?: string; _share: boolean }
         Returns: Json
+      }
+      set_outgoing_mms_enabled: {
+        Args: { p_campaign_confirmed?: boolean; p_enabled: boolean }
+        Returns: boolean
       }
       staff_directory: {
         Args: Record<PropertyKey, never>

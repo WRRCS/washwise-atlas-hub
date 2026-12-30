@@ -6,6 +6,8 @@ export const SMS_OUT_MAX_PICTURES = 10;
 export const SMS_OUT_MAX_PICTURE_BYTES = 1_048_576;
 export const SMS_OUT_MAX_TOTAL_BYTES = 4_800_000;
 const STILL_SENDING_MS = 60_000;
+/** Shown wherever a picture message is refused because the business has not switched picture messaging on. */
+export const MMS_AWAITING_ACTIVATION = "Picture messaging is awaiting activation. Nothing was sent.";
 
 /** The texting service definitely refused the message, so nothing was sent. */
 export class TextRejected extends Error {}
@@ -28,6 +30,8 @@ export type OutgoingStore = {
   savePictures(tenant: string, messageId: string, items: OutgoingPicture[]): Promise<void>;
   pictureInfo(path: string): Promise<{ size: number; jpeg: boolean } | null>;
   signedUrls(paths: string[]): Promise<string[]>;
+  /** This business's own Enable Outgoing MMS setting; off unless it was explicitly switched on. */
+  picturesEnabled(tenant: string): Promise<boolean>;
 };
 export type OutgoingTransport = {
   send(opts: { to: string; from: string; body: string; mediaUrls: string[]; statusCallbackUrl?: string }): Promise<string>;
@@ -46,12 +50,21 @@ export function outgoingPicturePath(tenant: string, sendKey: string, index: numb
 
 type Ctx = { store: OutgoingStore; transport: OutgoingTransport; now: () => Date; statusCallbackUrl?: string };
 
+/** Fails closed: a setting that cannot be read counts as off. */
+async function picturesAllowed(ctx: Ctx, tenant: string): Promise<boolean> {
+  try { return (await ctx.store.picturesEnabled(tenant)) === true; } catch { return false; }
+}
+
 async function deliver(ctx: Ctx, row: OutgoingRow): Promise<OutgoingResult> {
+  // Every send, first attempt or retry, passes here: a picture message never leaves while picture messaging is off.
+  let pics: OutgoingPicture[];
+  try { pics = await ctx.store.pictures(row.tenant_id, row.id); }
+  catch { return { ok: false, saved: true, status: row.status, message: "The pictures could not be checked. Nothing was sent." }; }
+  if (pics.length && !(await picturesAllowed(ctx, row.tenant_id))) return { ok: false, saved: true, status: row.status, message: MMS_AWAITING_ACTIVATION };
   const attemptAt = ctx.now().toISOString();
   if (!(await ctx.store.claim(row, attemptAt))) return { ok: false, saved: true, status: "sending", message: "This message is already being sent." };
   let urls: string[];
   try {
-    const pics = await ctx.store.pictures(row.tenant_id, row.id);
     urls = pics.length ? await ctx.store.signedUrls(pics.map(p => p.storage_path)) : [];
   } catch {
     await ctx.store.mark(row.tenant_id, row.id, { status: "failed", error_message: "Pictures could not be prepared" });
@@ -88,6 +101,7 @@ export async function startOutgoing(ctx: Ctx, input: { tenantId: string; userId:
   if (existing) return resume(ctx, existing);
   if (!Number.isInteger(input.mediaCount) || input.mediaCount < 0 || input.mediaCount > SMS_OUT_MAX_PICTURES) throw new Error(`You can send up to ${SMS_OUT_MAX_PICTURES} pictures in one message.`);
   if (!input.body.trim() && input.mediaCount === 0) throw new Error("Write a message or add a picture.");
+  if (input.mediaCount > 0 && !(await picturesAllowed(ctx, input.tenantId))) throw new Error(MMS_AWAITING_ACTIVATION);
   const items: OutgoingPicture[] = [];
   let total = 0;
   for (let i = 0; i < input.mediaCount; i++) {
@@ -116,9 +130,10 @@ export async function retryOutgoing(ctx: Ctx, input: { tenantId: string; userId:
   // The original id is the copy's send key, so two taps can never create two copies.
   const prior = await ctx.store.findByKey(input.tenantId, row.id);
   if (prior) return resume(ctx, prior);
+  const pics = await ctx.store.pictures(row.tenant_id, row.id);
+  if (pics.length && !(await picturesAllowed(ctx, row.tenant_id))) return { ok: false, saved: true, status: row.status, message: MMS_AWAITING_ACTIVATION };
   const copy = await ctx.store.insert({ tenant_id: row.tenant_id, client_id: row.client_id, from_number: row.from_number, to_number: row.to_number, body: row.body, send_key: row.id, sent_by: input.userId, attempt_at: ctx.now().toISOString() });
   if (!copy) { const raced = await ctx.store.findByKey(input.tenantId, row.id); if (!raced) throw new Error("Could not retry this message."); return resume(ctx, raced); }
-  const pics = await ctx.store.pictures(row.tenant_id, row.id);
   if (pics.length) {
     try { await ctx.store.savePictures(row.tenant_id, copy.id, pics); }
     catch { await ctx.store.mark(row.tenant_id, copy.id, { status: "failed", error_message: "Pictures could not be attached" }); return { ok: false, saved: true, status: "failed", message: "The pictures could not be attached. Nothing was sent." }; }
@@ -155,6 +170,7 @@ export function outgoingStore(userDb: any, admin: any): OutgoingStore {
       const head = new Uint8Array(await data.slice(0, 3).arrayBuffer());
       return { size: data.size, jpeg: head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff };
     },
+    async picturesEnabled(tenant) { const { data, error } = await userDb.from("sms_outgoing_settings").select("mms_enabled").eq("tenant_id", tenant).maybeSingle(); check(error); return data?.mms_enabled === true; },
     async signedUrls(paths) {
       // Short-lived links so the texting service can collect the private pictures once.
       const { data, error } = await bucket().createSignedUrls(paths, 3600); check(error);

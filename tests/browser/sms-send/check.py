@@ -53,6 +53,7 @@ async def main():
      if state['retried']:value[2]=dict(value[2],status='sent',error_message=None)
      if state['sent']:value.append(msg(5,'outbound','Fictional new picture message','sent',outgoing=[pic(5,0),pic(5,1)]))
     elif name=='getSmsAttachmentUrl':value={'url':DATA}
+    elif name=='getOutgoingMmsSetting':value={'enabled':True,'can_manage':True,'changed_at':None,'changed_by_name':None}
     elif name=='getUnreadCount':value=0
     elif name=='markThreadRead':value={'ok':True}
     elif name=='prepareSmsPictures':

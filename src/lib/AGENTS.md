@@ -44,3 +44,4 @@
 - Outgoing Messages texts/pictures go through sms-outgoing.server (one row per send_key, atomic claim per attempt, unknown outcomes looked up at Twilio before any resend); pictures are browser-resized JPEG copies in the private sms-attachments bucket under <tenant>/out/, handed to Twilio only as short-lived signed links, so retries cannot duplicate and businesses cannot share media.
 
 - Website intake uses stable per-business submission identities and atomic database intake/conversion; public handlers never create customers or send notifications, so retries and future tenants stay isolated.
+- Outgoing pictures need the business's own sms_outgoing_settings.mms_enabled (default off, changed only via set_outgoing_mms_enabled, history append-only): deliver(), new sends, retries, upload slots and an attachment-insert trigger all check it and fail closed, so text-only sending is unaffected and one business's approval never enables another.

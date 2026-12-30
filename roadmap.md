@@ -272,3 +272,6 @@
 - [x] Admin-only pipeline, match review, atomic customer conversion and dashboard indicator
 - [x] 633 automated tests, rollback-only permission/preservation/conversion checks and simulated desktop/mobile checks; clean safety review.
 - [x] Final Cloudflare contract prepared; forwarding, publication and all communications left off.
+
+## Outgoing MMS activation switch (Dec 30 2026)
+- [x] Per-business Enable Outgoing MMS switch (off by default), server and database enforced, confirmation + permanent who/when history. Unit, rollback-only database, simulated desktop/phone and direct-request checks pass; review clean. Unpublished; switch left off.
