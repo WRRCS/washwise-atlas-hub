@@ -1,6 +1,7 @@
 // Server-only: Twilio Messages REST API. Never imported by client components —
 // only from sms.functions.ts (createServerFn handlers).
 
+import { TextRejected } from "@/lib/sms-outgoing.server";
 import { isPracticeRequest, savePracticePreview, refuseFictionalRecipient, PRACTICE_TEXT_NUMBER } from "@/lib/practice.server";
 
 const GATEWAY_URL = "https://connector-gateway.lovable.dev/twilio";
@@ -30,14 +31,18 @@ export async function sendViaTwilio(opts: {
   from: string;
   body: string;
   statusCallbackUrl?: string;
+  /** Short-lived links to private pictures; sent as a picture message when present. */
+  mediaUrls?: string[];
 }): Promise<string> {
   // Practice Mode never texts anyone: the message is kept as a preview instead.
   if (isPracticeRequest()) {
-    await savePracticePreview({ channel: "text", to: opts.to, body: opts.body });
+    await savePracticePreview({ channel: "text", to: opts.to, body: opts.mediaUrls?.length ? `${opts.body}\n[${opts.mediaUrls.length} picture(s)]`.trim() : opts.body });
     return `PRACTICE-${crypto.randomUUID()}`;
   }
   refuseFictionalRecipient(opts.to);
-  const params = new URLSearchParams({ To: opts.to, From: opts.from, Body: opts.body });
+  const params = new URLSearchParams({ To: opts.to, From: opts.from });
+  if (opts.body) params.set("Body", opts.body);
+  for (const url of opts.mediaUrls ?? []) params.append("MediaUrl", url);
   if (opts.statusCallbackUrl) params.set("StatusCallback", opts.statusCallbackUrl);
 
   const lovableKey = process.env.LOVABLE_API_KEY, twilioKey = process.env.TWILIO_API_KEY;
@@ -64,9 +69,29 @@ export async function sendViaTwilio(opts: {
   try { json = JSON.parse(text); } catch { /* keep raw text */ }
   if (!res.ok) {
     console.error(`Twilio send failed [${res.status}]: ${text}`);
+    // A 4xx answer is a definite refusal (nothing was sent); anything else is an unknown outcome.
+    if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw new TextRejected(json?.message || `Twilio send failed (${res.status})`);
     throw new Error(json?.message || `Twilio send failed (${res.status})`);
   }
+  if (typeof json.sid !== "string") throw new Error("Twilio did not confirm the message");
   return json.sid as string;
+}
+
+/** Looks for an already-accepted copy of a message whose outcome is unknown, so a retry never sends twice. */
+export async function findSentTwilioMessage(opts: { to: string; from: string; body: string; mediaCount: number; since: string }): Promise<string | null | "unknown"> {
+  if (isPracticeRequest()) return null;
+  const lovableKey = process.env.LOVABLE_API_KEY, twilioKey = process.env.TWILIO_API_KEY;
+  if (!lovableKey || !twilioKey) return "unknown";
+  try {
+    const query = new URLSearchParams({ To: opts.to, From: opts.from, PageSize: "50" });
+    const res = await fetch(`${GATEWAY_URL}/Messages.json?${query}`, { headers: { Authorization: `Bearer ${lovableKey}`, "X-Connection-Api-Key": twilioKey } });
+    if (!res.ok) return "unknown";
+    const json: any = await res.json();
+    if (!Array.isArray(json?.messages)) return "unknown";
+    const since = new Date(opts.since).getTime() - 5000;
+    const hit = json.messages.find((m: any) => String(m.direction ?? "").startsWith("outbound") && new Date(m.date_created).getTime() >= since && (m.body ?? "") === opts.body && Number(m.num_media ?? 0) === opts.mediaCount);
+    return typeof hit?.sid === "string" ? hit.sid : null;
+  } catch { return "unknown"; }
 }
 
 /** Text a client from the business number and log it. Caller must already be authorized. */

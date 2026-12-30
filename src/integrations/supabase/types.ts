@@ -3995,14 +3995,17 @@ export type Database = {
       }
       sms_messages: {
         Row: {
+          attempt_at: string | null
           body: string
           client_id: string | null
           created_at: string
           direction: string
+          error_message: string | null
           from_number: string
           id: string
           read_at: string | null
           read_by: string | null
+          send_key: string | null
           sent_by: string | null
           status: string
           tenant_id: string
@@ -4011,14 +4014,17 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          attempt_at?: string | null
           body: string
           client_id?: string | null
           created_at?: string
           direction: string
+          error_message?: string | null
           from_number: string
           id?: string
           read_at?: string | null
           read_by?: string | null
+          send_key?: string | null
           sent_by?: string | null
           status?: string
           tenant_id: string
@@ -4026,14 +4032,17 @@ export type Database = {
           twilio_sid?: string | null
         }
         Update: {
+          attempt_at?: string | null
           body?: string
           client_id?: string | null
           created_at?: string
           direction?: string
+          error_message?: string | null
           from_number?: string
           id?: string
           read_at?: string | null
           read_by?: string | null
+          send_key?: string | null
           sent_by?: string | null
           status?: string
           tenant_id?: string
@@ -4061,6 +4070,55 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "tenants"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_outgoing_attachments: {
+        Row: {
+          byte_size: number
+          content_type: string
+          created_at: string
+          id: string
+          media_index: number
+          message_id: string
+          storage_path: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          byte_size: number
+          content_type: string
+          created_at?: string
+          id?: string
+          media_index: number
+          message_id: string
+          storage_path: string
+          tenant_id: string
+        }
+        Update: {
+          byte_size?: number
+          content_type?: string
+          created_at?: string
+          id?: string
+          media_index?: number
+          message_id?: string
+          storage_path?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_outgoing_attachments_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sms_outgoing_attachments_tenant_id_message_id_fkey"
+            columns: ["tenant_id", "message_id"]
+            isOneToOne: false
+            referencedRelation: "sms_messages"
+            referencedColumns: ["tenant_id", "id"]
           },
         ]
       }

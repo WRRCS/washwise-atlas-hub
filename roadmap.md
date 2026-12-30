@@ -261,3 +261,8 @@
 - [x] Show attachments and unknown/ambiguous/employee sender labels in Messages on desktop and phone.
 - [x] 611 tests pass, simulated desktop/phone checks pass, rollback-only database identity/privacy tests pass; clean safety review; no real messages, records or publishing.
 - [x] Exact URLs and manual setup instructions prepared; secure token, business-specific credential mapping, media-access verification and live activation intentionally wait for approval.
+
+## Outgoing picture messages
+- [x] Send text, pictures or both from Messages with preview, confirmation, statuses and safe retry
+- [ ] Verify with simulated messages on desktop and phone
+- [ ] First real picture message after Leslie approves activation

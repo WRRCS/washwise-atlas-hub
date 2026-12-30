@@ -7,12 +7,13 @@ import { format, formatDistanceToNow } from "date-fns";
 import { PageHeader } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, Send, User, ArrowLeft } from "lucide-react";
+import { MessageSquare, User, ArrowLeft } from "lucide-react";
+import { SmsComposer } from "@/components/sms-composer";
 import {
   listConversations,
   getThread,
   markThreadRead,
-  sendSms,
+  retrySms,
   type ConversationRow,
   type SmsMessageRow,
   getSmsAttachmentUrl,
@@ -49,7 +50,8 @@ function MessagesPage() {
   const listFn = useServerFn(listConversations);
   const threadFn = useServerFn(getThread);
   const markReadFn = useServerFn(markThreadRead);
-  const sendFn = useServerFn(sendSms);
+  const retryFn = useServerFn(retrySms);
+  const [retrying, setRetrying] = useState<string | null>(null);
 
 
 
@@ -60,7 +62,6 @@ function MessagesPage() {
       ? { client_id: deepLink.clientId, counterparty_number: deepLink.phone }
       : null,
   );
-  const [draft, setDraft] = useState("");
 
   const { data: conversations = [], isLoading } = useQuery<ConversationRow[]>({
     queryKey: ["sms-conversations"],
@@ -98,23 +99,20 @@ function MessagesPage() {
     [conversations, selected],
   );
 
-  const onSend = async () => {
-    if (!selected || !draft.trim()) return;
-    const body = draft;
-    setDraft("");
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["sms-thread", threadKey] });
+    qc.invalidateQueries({ queryKey: ["sms-conversations"] });
+  };
+  const onRetry = async (id: string) => {
+    setRetrying(id);
     try {
-      await sendFn({
-        data: {
-          client_id: selected.client_id,
-          to_number: selected.client_id ? null : selected.counterparty_number,
-          body,
-        },
-      });
-      qc.invalidateQueries({ queryKey: ["sms-thread", threadKey] });
-      qc.invalidateQueries({ queryKey: ["sms-conversations"] });
+      const result = await retryFn({ data: { message_id: id } });
+      if (!result.ok) toast.error(result.message ?? "This message was not sent.");
     } catch (err) {
-      setDraft(body);
-      toast.error(err instanceof Error ? err.message : "Failed to send");
+      toast.error(err instanceof Error ? err.message : "Retry failed");
+    } finally {
+      setRetrying(null);
+      refresh();
     }
   };
 
@@ -211,36 +209,34 @@ function MessagesPage() {
                             : "bg-clay-100 text-foreground rounded-bl-sm"
                         }`}
                       >
-                        <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                        {(m.attachments ?? []).sort((a,b) => a.media_index-b.media_index).map(a => <SmsAttachment key={a.id} attachment={a} />)}
+                        {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                        {[...(m.attachments ?? [])].sort((a,b) => a.media_index-b.media_index).map(a => <SmsAttachment key={a.id} attachment={a} />)}
+                        {[...(m.outgoing ?? [])].sort((a,b) => a.media_index-b.media_index).map(a => <SmsAttachment key={a.id} attachment={{ ...a, status: "saved" }} outgoing />)}
                         <p
                           className={`text-[10px] mt-1 ${m.direction === "outbound" ? "text-brand-foreground/70" : "text-muted-foreground"}`}
                         >
                           {format(new Date(m.created_at), "p")}
-                          {m.direction === "outbound" && m.status && ` · ${m.status}`}
+                          {m.direction === "outbound" && m.status && ` · ${outboundStatus(m.status).label}`}
                         </p>
+                        {m.direction === "outbound" && outboundStatus(m.status).retry && (
+                          <div className="mt-1.5 space-y-1">
+                            {m.status === "failed" && m.error_message && <p className="text-[11px]">{m.error_message}</p>}
+                            <Button size="sm" variant="secondary" disabled={retrying === m.id} onClick={() => onRetry(m.id)}>
+                              {retrying === m.id ? "Checking…" : outboundStatus(m.status).retry}
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
                 </div>
-                <div className="p-4 border-t border-border/60 flex gap-2">
-                  <textarea
-                    className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-sm resize-none"
-                    rows={1}
-                    placeholder="Type a message…"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        onSend();
-                      }
-                    }}
-                  />
-                  <Button aria-label="Send message" onClick={onSend} disabled={!draft.trim()}>
-                    <Send className="size-4" />
-                  </Button>
-                </div>
+                <SmsComposer
+                  key={threadKey}
+                  clientId={selected.client_id}
+                  number={selected.counterparty_number}
+                  recipientName={selectedConvo?.client_name ?? deepLink.name ?? null}
+                  onChanged={refresh}
+                />
               </>
             )}
           </div>
@@ -250,17 +246,29 @@ function MessagesPage() {
   );
 }
 
-function SmsAttachment({ attachment }: { attachment: SmsAttachmentRow }) {
+/** Plain-language delivery status; retry is offered only where it cannot create a duplicate. */
+function outboundStatus(status: string): { label: string; retry?: string } {
+  switch (status) {
+    case "sending": return { label: "Sending…" };
+    case "queued": case "accepted": case "scheduled": case "sent": return { label: "Sent" };
+    case "delivered": case "read": return { label: "Delivered" };
+    case "failed": case "undelivered": return { label: "Failed", retry: "Retry" };
+    case "unconfirmed": return { label: "Not confirmed", retry: "Check and retry" };
+    default: return { label: status };
+  }
+}
+
+function SmsAttachment({ attachment, outgoing = false }: { attachment: SmsAttachmentRow; outgoing?: boolean }) {
   const getUrl = useServerFn(getSmsAttachmentUrl);
   const [opened, setOpened] = useState(false);
-  const query = useQuery({ queryKey: ["sms-attachment-url", attachment.id], queryFn: () => getUrl({ data: { id: attachment.id } }), enabled: opened && attachment.status === "saved", staleTime: 240000, gcTime: 0 });
+  const query = useQuery({ queryKey: ["sms-attachment-url", attachment.id], queryFn: () => getUrl({ data: { id: attachment.id, outgoing } }), enabled: opened && attachment.status === "saved", staleTime: 240000, gcTime: 0 });
   if (attachment.status !== "saved") return <p className="mt-2 text-xs">{attachment.status === "unsupported" ? "Unsupported attachment — not downloaded" : "Attachment not saved yet — delivery retry required"}</p>;
   return <div className="mt-2 space-y-2">
-    <Button size="sm" variant="outline" onClick={() => { setOpened(true); if(opened) query.refetch(); }}>View attachment {attachment.media_index + 1}</Button>
+    <Button size="sm" variant="outline" className="text-foreground" onClick={() => { setOpened(true); if(opened) query.refetch(); }}>View attachment {attachment.media_index + 1}</Button>
     {opened && query.isFetching && <p className="text-xs">Loading attachment…</p>}
     {opened && query.isError && <p className="text-xs">Attachment unavailable. Tap View attachment to retry.</p>}
     {opened && query.data && <>
-      {attachment.content_type.startsWith("image/") && <img src={query.data.url} alt={`Incoming attachment ${attachment.media_index + 1}`} width={320} height={240} className="max-w-full h-auto rounded object-contain" onError={() => { setOpened(false); }} />}
+      {attachment.content_type.startsWith("image/") && <img src={query.data.url} alt={`${outgoing ? "Sent picture" : "Incoming attachment"} ${attachment.media_index + 1}`} width={320} height={240} className="max-w-full h-auto rounded object-contain" onError={() => { setOpened(false); }} />}
       <a href={query.data.url} target="_blank" rel="noopener noreferrer" className="block text-xs underline">Open attachment {attachment.media_index + 1}</a>
     </>}
   </div>;
