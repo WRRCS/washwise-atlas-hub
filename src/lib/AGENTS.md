@@ -42,3 +42,5 @@
 
 - Incoming SMS/MMS uses service-only per-business credential-name mappings, official Twilio signature validation, atomic receive_sms_once receipts and private sms-attachments; receipts hold notifications and start disabled, so preparation cannot contact anyone or mix business accounts.
 - Outgoing Messages texts/pictures go through sms-outgoing.server (one row per send_key, atomic claim per attempt, unknown outcomes looked up at Twilio before any resend); pictures are browser-resized JPEG copies in the private sms-attachments bucket under <tenant>/out/, handed to Twilio only as short-lived signed links, so retries cannot duplicate and businesses cannot share media.
+
+- Website intake uses stable per-business submission identities and atomic database intake/conversion; public handlers never create customers or send notifications, so retries and future tenants stay isolated.

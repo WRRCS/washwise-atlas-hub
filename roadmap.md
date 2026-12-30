@@ -266,3 +266,9 @@
 - [x] Send text, pictures or both from Messages with preview, confirmation, statuses and safe retry
 - [x] Verify with simulated messages on desktop and phone
 - [ ] First real picture message after Leslie approves activation
+
+## Website Estimate Phase 1
+- [ ] Leads-only authenticated intake, retry-safe submission identity and full fields
+- [ ] Admin-only pipeline, match review, atomic customer conversion and dashboard indicator
+- [ ] Fictional/rollback-only permission, preservation and conversion tests; browser checks
+- [ ] Final Cloudflare contract; leave forwarding and publication off

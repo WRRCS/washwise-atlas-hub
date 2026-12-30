@@ -214,8 +214,8 @@ function GodaddySection({ row, onChanged }: { row: IntegrationRow; onChanged: ()
                 <li>Store the existing full URL as a secret in the Cloudflare website service. Do not rotate it or include it in public page code.</li>
                 <li>Prepare a server-side <code>POST</code> with <code>Content-Type: application/json</code>.</li>
                 <li>Map <code>Name → name</code>, <code>Email → email</code>, <code>Phone → phone</code>, <code>Service → service</code>, and <code>Notes → message</code>; set <code>source</code> to <code>website</code>.</li>
-                <li>Include City, Frequency, Size and Date in the message with labels. Keep Fax as the website's spam-trap field, not customer information.</li>
-                <li>Keep forwarding disabled until the app saves Leads without creating customers or queuing email alerts, and the existing Outlook estimate delivery is coordinated.</li>
+                <li>Map City → city, Frequency → frequency, Size → property_size and Date → requested_service_date. Send complete Notes → message; do not shorten notes. Keep Fax as the website's spam-trap field.</li>
+                <li>Include a unique submission_id for each submission and reuse it on retries; send submitted_at as an ISO timestamp with timezone. The app saves Leads only and sends no notifications. Keep forwarding disabled until publication and explicit activation approval; preserve existing Outlook delivery.</li>
               </ol>
             </div>
           </>

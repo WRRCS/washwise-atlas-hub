@@ -1,19 +1,24 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-import { formatDistanceToNow } from "date-fns";
+import { useBusinessTz } from "@/hooks/use-business-tz";
+import { LEAD_STATUS_META } from "@/lib/website-lead-contract";
 import { PageHeader } from "@/components/app-shell";
 import { LogLeadDialog } from "@/components/log-lead-dialog";
 import {
   listLeads,
   leadSourceLabel,
   type LeadRow,
-  type LeadStatus,
 } from "@/lib/leads.functions";
 import { Inbox, Mail, Phone, UserPlus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/leads")({
+  validateSearch: (s: Record<string, unknown>): { filter?: string; source?: string; days?: number; page?: number } => ({
+    ...(typeof s["filter"] === "string" ? { filter: s["filter"] } : {}),
+    ...(typeof s["source"] === "string" ? { source: s["source"] } : {}),
+    ...(typeof s["page"] === "number" ? { page: s["page"] } : {}),
+    ...(typeof s["days"] === "number" ? { days: s["days"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Leads | WRRCS.com" },
@@ -28,40 +33,32 @@ export const Route = createFileRoute("/_authenticated/leads")({
   errorComponent: ({ error }) => <div className="p-8 text-sm text-destructive">{(error as Error).message}</div>,
 });
 
-const STATUS_META: Record<LeadStatus, { label: string; className: string }> = {
-  new: { label: "New", className: "bg-brand/15 text-brand" },
-  contacted: { label: "Contacted", className: "bg-warning/15 text-warning" },
-  qualified: { label: "Qualified", className: "bg-blue-100 text-blue-800" },
-  won: { label: "Won", className: "bg-success/15 text-success" },
-  lost: { label: "Lost", className: "bg-muted text-muted-foreground" },
-};
-
-type Filter = "all" | "needs_reply" | LeadStatus;
-
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "needs_reply", label: "Needs a reply" },
-  { key: "new", label: "New" },
-  { key: "contacted", label: "Contacted" },
-  { key: "qualified", label: "Qualified" },
-  { key: "won", label: "Won" },
-  { key: "lost", label: "Lost" },
-];
+const STATUS_META = LEAD_STATUS_META;
+const FILTERS = [{ key: "all", label: "All" }, { key: "needs_reply", label: "Needs a reply" },
+  ...Object.entries(STATUS_META).map(([key, value]) => ({ key, label: value.label }))];
 
 function LeadsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const listFn = useServerFn(listLeads);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [days, setDays] = useState<number | null>(null);
-  const [source, setSource] = useState<string>("all");
+  const search = Route.useSearch();
+  const filter = search.filter ?? "all";
+  const days = search.days ?? null;
+  const source = search.source ?? "all";
+  const page = Math.max(1, Math.floor(search.page ?? 1));
+  const tz = useBusinessTz();
+  const setFilter = (value: string) => navigate({ to: "/leads", search: { ...search, page: 1, filter: value } });
+  const setSource = (value: string) => navigate({ to: "/leads", search: { ...search, page: 1, source: value } });
+  const setDays = (value: number | null) => navigate({ to: "/leads", search: { ...search, page: 1, days: value ?? undefined } });
 
   const { data: leads = [], isLoading } = useQuery<LeadRow[]>({
-    queryKey: ["leads", "all"],
-    queryFn: () => listFn({ data: {} }),
+    queryKey: ["leads", filter, source, days, page],
+    queryFn: () => listFn({ data: { offset: (page - 1) * 50, needs_reply: filter === "needs_reply",
+      ...(filter !== "all" && filter !== "needs_reply" && filter in STATUS_META ? { status: filter as LeadRow["status"] } : {}),
+      ...(source !== "all" ? { source } : {}), ...(days ? { days } : {}) } }),
   });
 
-  const sources = Array.from(new Set(leads.map((l) => l.source))).sort();
+  const sources = Array.from(new Set(["website", "phone", "text", "airbnb", "vrbo", "referral", "other", source, ...leads.map((l) => l.source)])).filter((s) => s !== "all").sort();
   const needsReplyCount = leads.filter((l) => l.needs_reply).length;
 
   const filtered = leads.filter((l) => {
@@ -115,6 +112,7 @@ function LeadsPage() {
           ))}
           <div className="ml-auto flex gap-2">
             <select
+              aria-label="Lead source"
               value={source}
               onChange={(e) => setSource(e.target.value)}
               className="text-xs rounded-lg border border-input bg-background px-2 py-1.5"
@@ -127,6 +125,7 @@ function LeadsPage() {
               ))}
             </select>
             <select
+              aria-label="Received date range"
               value={days ?? ""}
               onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)}
               className="text-xs rounded-lg border border-input bg-background px-2 py-1.5"
@@ -139,7 +138,7 @@ function LeadsPage() {
           </div>
         </div>
 
-        <div className="bg-card rounded-xl ring-1 ring-black/5 overflow-hidden">
+        <div className="bg-card rounded-xl ring-1 ring-black/5 overflow-x-auto">
           {isLoading ? (
             <div className="p-8 text-sm text-muted-foreground">Loading…</div>
           ) : shown.length === 0 ? (
@@ -156,7 +155,7 @@ function LeadsPage() {
               <thead className="bg-clay-100/50 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
                   <th className="text-left px-4 py-3">Name</th>
-                  <th className="text-left px-4 py-3 hidden md:table-cell">Contact</th>
+                  <th className="text-left px-4 py-3">Contact</th>
                   <th className="text-left px-4 py-3 hidden lg:table-cell">What they want</th>
                   <th className="text-left px-4 py-3">Source</th>
                   <th className="text-left px-4 py-3">Received</th>
@@ -179,7 +178,7 @@ function LeadsPage() {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground hidden md:table-cell">
+                    <td className="px-4 py-3 text-xs text-muted-foreground">
                       {l.client_email && (
                         <div className="flex items-center gap-1">
                           <Mail className="size-3 shrink-0" />
@@ -200,7 +199,7 @@ function LeadsPage() {
                       {leadSourceLabel(l.source)}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {formatDistanceToNow(new Date(l.created_at), { addSuffix: true })}
+                      {new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "medium", timeStyle: "short" }).format(new Date(l.submitted_at ?? l.created_at))}
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -219,8 +218,13 @@ function LeadsPage() {
           )}
         </div>
 
+        <div className="flex gap-3 items-center text-sm">
+          <button disabled={page <= 1} onClick={() => navigate({ to: "/leads", search: { ...search, page: page - 1 } })}>Previous page</button>
+          <span>Page {page}</span>
+          <button disabled={leads.length < 50} onClick={() => navigate({ to: "/leads", search: { ...search, page: page + 1 } })}>Next page</button>
+        </div>
         <p className="text-xs text-muted-foreground">
-          Website submissions from your booking form land here automatically too — see{" "}
+          Website inquiries appear here after forwarding is approved and configured — see{" "}
           <Link to="/settings/integrations" className="text-brand hover:underline">
             Settings → Integrations
           </Link>

@@ -3,24 +3,23 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { LEAD_STATUS_META } from "@/lib/website-lead-contract";
 import { PageHeader } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { getLead, updateLeadStatus, convertLeadToClient, leadSourceLabel, type LeadStatus } from "@/lib/leads.functions";
 import { ArrowLeft, Check, UserCheck, Phone, Mail, MapPin } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/leads/$leadId")({
+  head: () => ({ meta: [
+    { title: "Lead details" }, { name: "description", content: "Review a website inquiry and manage its customer conversion." },
+    { property: "og:title", content: "Lead details" }, { property: "og:description", content: "Review an inquiry and manage its customer conversion." },
+    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
+  ] }),
   component: LeadDetailPage,
   errorComponent: ({ error }) => <div className="p-8 text-sm text-destructive">{(error as Error).message}</div>,
 });
 
-const STATUS_META: Record<LeadStatus, { label: string; className: string }> = {
-  new: { label: "New", className: "bg-brand/15 text-brand" },
-  contacted: { label: "Contacted", className: "bg-warning/15 text-warning" },
-  qualified: { label: "Qualified", className: "bg-blue-100 text-blue-800" },
-  won: { label: "Won", className: "bg-success/15 text-success" },
-  lost: { label: "Lost", className: "bg-muted text-muted-foreground" },
-};
+const STATUS_META = LEAD_STATUS_META;
 
 function fullName(c: { first_name: string | null; last_name: string | null } | null | undefined) {
   if (!c) return "Unknown";
@@ -41,6 +40,7 @@ function LeadDetailPage() {
   });
 
   const [note, setNote] = useState("");
+  const [selectedClient, setSelectedClient] = useState<string>("");
   const [busy, setBusy] = useState(false);
 
   const applyStatus = async (status: LeadStatus) => {
@@ -52,18 +52,23 @@ function LeadDetailPage() {
       qc.invalidateQueries({ queryKey: ["lead", leadId] });
       qc.invalidateQueries({ queryKey: ["leads"] });
       qc.invalidateQueries({ queryKey: ["new-leads-count"] });
+      qc.invalidateQueries({ queryKey: ["new-website-leads-count"] });
+      qc.invalidateQueries({ queryKey: ["dashboard-needs-reply"] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
     } finally { setBusy(false); }
   };
 
   const convert = async () => {
+    if (!window.confirm(`Convert ${lead?.name ?? "this lead"} to a customer? Matching customer records will be reused, not overwritten. No message will be sent.`)) return;
     setBusy(true);
     try {
-      const r = await convertFn({ data: { id: leadId } });
+      const r = await convertFn({ data: { id: leadId, ...(selectedClient ? { client_id: selectedClient } : {}) } });
       toast.success("Converted to client");
       qc.invalidateQueries({ queryKey: ["leads"] });
       qc.invalidateQueries({ queryKey: ["new-leads-count"] });
+      qc.invalidateQueries({ queryKey: ["new-website-leads-count"] });
+      qc.invalidateQueries({ queryKey: ["dashboard-needs-reply"] });
       if (r.client_id) {
         navigate({ to: "/clients/$clientId", params: { clientId: r.client_id } });
       }
@@ -79,12 +84,13 @@ function LeadDetailPage() {
   const status = lead.status as LeadStatus;
   const payload = (lead.payload as Record<string, unknown> | null) ?? {};
   // Hand-logged leads (call, text, Airbnb message, referral) have no client record yet.
-  const displayName = client ? fullName(client) : (lead.name ?? "Unknown");
-  const email = client?.email ?? lead.email ?? null;
-  const phone = client?.phone ?? lead.phone ?? null;
+  const displayName = lead.name ?? (client ? fullName(client) : "Unknown");
+  const email = lead.email ?? client?.email ?? null;
+  const phone = lead.phone ?? client?.phone ?? null;
   const address =
     client?.service_address ??
     (typeof payload.address === "string" ? payload.address : null);
+  const fmt = (date: string) => new Intl.DateTimeFormat("en-US", { timeZone: lead.timezone, dateStyle: "medium", timeStyle: "short" }).format(new Date(date));
   const timeline: { label: string; content: string }[] = [];
   if (lead.notes) {
     for (const entry of String(lead.notes).split(/\n\n+/)) {
@@ -117,18 +123,31 @@ function LeadDetailPage() {
           </div>
           <div className="space-y-2">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Received</p>
-            <p className="text-sm">{format(new Date(lead.created_at), "PPp")}</p>
+            <p className="text-sm">{fmt(lead.submitted_at ?? lead.created_at)} ({lead.timezone})</p>
             {lead.service_interest && (<>
               <p className="text-xs uppercase tracking-wider text-muted-foreground mt-3">Service interest</p>
               <p className="text-sm">{lead.service_interest}</p>
             </>)}
+            {[
+              ["City", lead.city], ["Cleaning frequency", lead.cleaning_frequency],
+              ["Property size / square footage", lead.property_size], ["Requested service date", lead.requested_service_date],
+            ].map(([label, value]) => value ? <p key={label} className="text-sm"><span className="font-medium">{label}: </span>{value}</p> : null)}
             {lead.last_contacted_at && (<>
               <p className="text-xs uppercase tracking-wider text-muted-foreground mt-3">Last contacted</p>
-              <p className="text-sm">{format(new Date(lead.last_contacted_at), "PPp")}</p>
+              <p className="text-sm">{fmt(lead.last_contacted_at)}</p>
             </>)}
           </div>
         </div>
 
+        {lead.matches.length > 0 && <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 space-y-3">
+          <h3 className="text-sm font-semibold">Potential existing customers</h3>
+          <p className="text-sm text-muted-foreground">Review email and telephone matches. Conversion reuses the selected customer without changing their information.</p>
+          {lead.matches.map((match) => <label key={match.id} className="flex gap-2 items-start text-sm">
+            <input type="radio" name="matching-customer" checked={selectedClient === match.id} onChange={() => setSelectedClient(match.id)} />
+            {match.name || "Unnamed customer"} — {match.matched_email ? "Email match" : ""}{match.matched_email && match.matched_phone ? " and " : ""}{match.matched_phone ? "Phone match" : ""}
+          </label>)}
+          {lead.matches.length === 1 && <p className="text-xs text-muted-foreground">This matching customer will be reused when you confirm conversion.</p>}
+        </div>}
         <div className="bg-card rounded-xl ring-1 ring-black/5 p-6 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Update status</h3>
@@ -145,13 +164,12 @@ function LeadDetailPage() {
             className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
           />
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={busy || status === "contacted"} onClick={() => applyStatus("contacted")}>Contacted</Button>
-            <Button variant="outline" disabled={busy || status === "qualified"} onClick={() => applyStatus("qualified")}>Qualified</Button>
-            <Button variant="outline" disabled={busy || status === "lost"} onClick={() => applyStatus("lost")}>Lost</Button>
+            {(Object.keys(STATUS_META) as LeadStatus[]).filter((value) => value !== "won").map((value) =>
+              <Button key={value} variant="outline" disabled={busy || status === value} onClick={() => applyStatus(value)}>{STATUS_META[value].label}</Button>)}
             <div className="flex-1" />
             {status !== "won" && (
-              <Button onClick={convert} disabled={busy} className="bg-brand text-brand-foreground hover:opacity-90">
-                <UserCheck className="size-4 mr-1.5" /> Convert to Client
+              <Button onClick={convert} disabled={busy || (lead.matches.length > 1 && !selectedClient)} className="bg-brand text-brand-foreground hover:opacity-90">
+                <UserCheck className="size-4 mr-1.5" /> Convert to Customer
               </Button>
             )}
             {status === "won" && lead.client_id && (
@@ -168,13 +186,13 @@ function LeadDetailPage() {
           <h3 className="text-sm font-semibold">Timeline</h3>
           <ol className="space-y-2 text-sm">
             <li className="flex gap-3">
-              <span className="text-xs text-muted-foreground w-24 shrink-0">{format(new Date(lead.created_at), "MMM d, p")}</span>
+              <span className="text-xs text-muted-foreground w-24 shrink-0">{fmt(lead.created_at)}</span>
               <span>Lead received from {leadSourceLabel(lead.source)}</span>
             </li>
             {timeline.map((t, i) => (
               <li key={i} className="flex gap-3">
                 <span className="text-xs text-muted-foreground w-24 shrink-0">{t.label}</span>
-                <span className="whitespace-pre-wrap">{t.content}</span>
+                <span className="whitespace-pre-wrap break-words min-w-0">{t.content}</span>
               </li>
             ))}
           </ol>

@@ -15,7 +15,7 @@ import {
   getRecentActivity,
   type ActivityRow,
 } from "@/lib/dashboard.functions";
-import { listNeedsReply, leadSourceLabel } from "@/lib/leads.functions";
+import { listNeedsReply, leadSourceLabel, countNewWebsiteLeads } from "@/lib/leads.functions";
 import { listLowInventory, logInventoryTransaction, type InventoryItem } from "@/lib/inventory.functions";
 import { toast } from "sonner";
 import {
@@ -137,6 +137,8 @@ function DashboardPage() {
   const fetchMoney = useServerFn(getMoneyOwed);
   const fetchOpen = useServerFn(getOpenShifts);
   const fetchNeedsReply = useServerFn(listNeedsReply);
+  const fetchWebsiteCount = useServerFn(countNewWebsiteLeads);
+  const websiteCount = useQuery({ queryKey: ["new-website-leads-count"], queryFn: () => fetchWebsiteCount(), refetchInterval: 60_000 });
 
   const { data: stats } = useQuery({ queryKey: ["dashboard-stats"], queryFn: () => fetchStats() });
   const { data: today = [], isPending: todayPending, isError: todayError } = useQuery({
@@ -350,6 +352,13 @@ function DashboardPage() {
               )}
             </section>)}</DashboardSection>}
 
+            <DashboardSection name="New Website Leads">{() => (
+              <Link to="/leads" search={{ source: "website", filter: "new" }} className="block rounded-xl bg-card p-4 ring-1 ring-black/5 text-sm">
+                <span className="font-medium">New Website Leads</span>
+                <span className="ml-3 font-semibold tabular-nums">{websiteCount.isError ? "Count unavailable" : websiteCount.data ?? "Loading…"}</span>
+                <span className="block text-xs text-muted-foreground mt-1">Unreviewed website inquiries →</span>
+              </Link>
+            )}</DashboardSection>
             {/* Leads needing a reply */}
             <DashboardSection name="Needs a reply">{() => (<section className="bg-card rounded-xl ring-1 ring-black/5 p-4 sm:p-5">
               <div className="flex items-center justify-between mb-2">

@@ -2513,6 +2513,8 @@ export type Database = {
       leads: {
         Row: {
           assigned_to: string | null
+          city: string | null
+          cleaning_frequency: string | null
           client_id: string | null
           created_at: string
           email: string | null
@@ -2522,15 +2524,21 @@ export type Database = {
           notes: string | null
           payload: NonNullable<Json>
           phone: string | null
+          property_size: string | null
+          requested_service_date: string | null
           service_interest: string | null
           source: string
           status: Database["public"]["Enums"]["lead_status"]
+          submission_id: string | null
+          submitted_at: string
           tenant_id: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           assigned_to?: string | null
+          city?: string | null
+          cleaning_frequency?: string | null
           client_id?: string | null
           created_at?: string
           email?: string | null
@@ -2540,14 +2548,20 @@ export type Database = {
           notes?: string | null
           payload?: NonNullable<Json>
           phone?: string | null
+          property_size?: string | null
+          requested_service_date?: string | null
           service_interest?: string | null
           source?: string
           status?: Database["public"]["Enums"]["lead_status"]
+          submission_id?: string | null
+          submitted_at?: string
           tenant_id: string
           updated_at?: string
         }
         Update: {
           assigned_to?: string | null
+          city?: string | null
+          cleaning_frequency?: string | null
           client_id?: string | null
           created_at?: string
           email?: string | null
@@ -2557,9 +2571,13 @@ export type Database = {
           notes?: string | null
           payload?: NonNullable<Json>
           phone?: string | null
+          property_size?: string | null
+          requested_service_date?: string | null
           service_interest?: string | null
           source?: string
           status?: Database["public"]["Enums"]["lead_status"]
+          submission_id?: string | null
+          submitted_at?: string
           tenant_id?: string
           updated_at?: string
         }
@@ -5647,6 +5665,10 @@ export type Database = {
         Args: { _confirmed: boolean; _job: string }
         Returns: undefined
       }
+      convert_website_lead: {
+        Args: { p_client?: string; p_lead: string }
+        Returns: string
+      }
       correct_clock_record: {
         Args: {
           _description: string
@@ -5889,6 +5911,10 @@ export type Database = {
         }
         Returns: string
       }
+      receive_website_lead: {
+        Args: { p_data: Json; p_submission: string; p_tenant: string }
+        Returns: string
+      }
       record_invoice_payment: {
         Args: {
           _amount_cents: number
@@ -6118,6 +6144,15 @@ export type Database = {
           service_name: string
         }[]
       }
+      website_lead_matches: {
+        Args: { p_lead: string }
+        Returns: {
+          id: string
+          matched_email: boolean
+          matched_phone: boolean
+          name: string
+        }[]
+      }
     }
     Enums: {
       app_role: "owner" | "employee" | "super_admin" | "manager"
@@ -6142,7 +6177,15 @@ export type Database = {
         | "overdue"
         | "cancelled"
       job_status: "scheduled" | "in_progress" | "completed" | "canceled"
-      lead_status: "new" | "contacted" | "qualified" | "won" | "lost"
+      lead_status:
+        | "new"
+        | "contacted"
+        | "qualified"
+        | "won"
+        | "lost"
+        | "estimate_sent"
+        | "follow_up_needed"
+        | "archived"
       notification_channel: "sms" | "email" | "push"
       notification_recipient_type: "client" | "employee" | "owner"
       notification_status: "pending" | "sent" | "failed"
@@ -6309,7 +6352,16 @@ export const Constants = {
       ],
       invoice_status: ["draft", "sent", "paid", "void", "overdue", "cancelled"],
       job_status: ["scheduled", "in_progress", "completed", "canceled"],
-      lead_status: ["new", "contacted", "qualified", "won", "lost"],
+      lead_status: [
+        "new",
+        "contacted",
+        "qualified",
+        "won",
+        "lost",
+        "estimate_sent",
+        "follow_up_needed",
+        "archived",
+      ],
       notification_channel: ["sms", "email", "push"],
       notification_recipient_type: ["client", "employee", "owner"],
       notification_status: ["pending", "sent", "failed"],

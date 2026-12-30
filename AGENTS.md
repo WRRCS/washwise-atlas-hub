@@ -47,3 +47,4 @@
 - Archiving staff must revoke access at the auth layer (ban/unban the account, mark the invite revoked) and re-check profiles.is_active on every navigation; never rely on picker filtering alone, and never block an owner.
 - Open shifts = jobs with no cleaners or jobs.open_spots > 0; archive releases via release_staff_to_open_shifts and pick-ups only via claim_open_shift (row-locked, preserves published_at), so spots can't be double-claimed or hidden.
 - ContinuousCamera feeds jobPhotoQueue one shot at a time (file-input fallback), so the shared outbox keeps durability.
+
