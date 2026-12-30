@@ -46,7 +46,11 @@ export type FlushResult = { sent: number; refused: string[]; waiting: number };
 let flushing: Promise<FlushResult> | null = null;
 
 /** Send waiting ticks oldest first; stop at the first one that cannot be sent yet. One run at a time. */
-export function flushChecklistOutbox(userId: string, send: (t: PendingTick) => Promise<unknown>): Promise<FlushResult> {
+export function flushChecklistOutbox(
+  userId: string,
+  send: (t: PendingTick) => Promise<unknown>,
+  onSent?: (t: PendingTick) => void,
+): Promise<FlushResult> {
   if (flushing) return flushing;
   flushing = (async () => {
     const result: FlushResult = { sent: 0, refused: [], waiting: 0 };
@@ -59,12 +63,18 @@ export function flushChecklistOutbox(userId: string, send: (t: PendingTick) => P
           const i = now.findIndex((t) => t.item_id === next.item_id && t.at === next.at);
           if (i >= 0) { now.splice(i, 1); writeTicks(userId, now); }
         };
-        try { await send(next); result.sent++; drop(); }
+        try { await send(next); }
         catch (e) {
           if (!isChecklistRefusal(e)) break;
           result.refused.push(e instanceof Error ? e.message : "Could not save");
           drop();
+          continue;
         }
+        result.sent++;
+        // Update the visible saved value before removing the phone's overlay.
+        // A cache problem must not keep retrying a tick the office already saved.
+        try { onSent?.(next); } catch { /* the normal refresh will reconcile it */ }
+        drop();
       }
     } finally {
       result.waiting = readTicks(userId).length;

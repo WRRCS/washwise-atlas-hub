@@ -47,6 +47,7 @@ import { JobInventoryTab, jobInventoryKey } from "@/components/job-inventory-tab
 import { jobNotesAndAccess, type JobAccessSpecs, jobApartment } from "@/lib/job-notes";
 import { checklistProgress, checklistsByCleaner, itemHistory, sentLater, type ChecklistEvent } from "@/lib/sop-checklist";
 import { addTick, applyPending, flushChecklistOutbox, readTicks, CHECKLIST_OUTBOX_EVENT, type PendingTick } from "@/lib/checklist-outbox";
+import { recordSentChecklistTick } from "@/lib/checklist-cache";
 
 
 export const Route = createFileRoute("/_authenticated/jobs/$jobId")({
@@ -249,7 +250,7 @@ export function JobDetailView({ jobId, employeeId, onBack, scheduleClockOut = fa
       return;
     }
     addTick(viewerId, { item_id: id, job_id: jobId, completed, at: new Date().toISOString() });
-    const r = await flushChecklistOutbox(viewerId, (tick) => toggle({ data: { id: tick.item_id, completed: tick.completed, at: tick.at } }));
+    const r = await flushChecklistOutbox(viewerId, (tick) => toggle({ data: { id: tick.item_id, completed: tick.completed, at: tick.at } }), (tick) => recordSentChecklistTick(qc, tick));
     if (r.refused.length) toast.error(t(r.refused[0]));
     else if (r.waiting) toast.info(t("Saved on this phone. It will send when your signal returns."), { id: "checklist-waiting" });
     qc.invalidateQueries({ queryKey: key });
