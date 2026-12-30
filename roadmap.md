@@ -253,7 +253,7 @@
 - [x] Rename Website Integration and replace GoDaddy instructions with gated Cloudflare field mapping; keep endpoint, private token, provider key and behavior unchanged. Read-only owner browser check and build pass.
 - [x] Record permanent TurnoverSmart multi-business, business-specific identity/integrations/payments, separation and hybrid/offline requirements in project memory; no full conversion.
 - [x] Review Turno evidence, Twilio SMS/MMS receive prerequisites and Stripe webhook event gaps without changes, messages or publishing; completion instructions delivered in chat.
-- [ ] Website forwarding activation: waits for coordinated approval of Leads-only intake and removal of queued owner alerts, followed by Cloudflare service changes by the website maintainer. Existing endpoint currently creates a client and queues email; do not forward yet.
+- [ ] Website forwarding activation: waits for coordinated approval of Leads-only intake and removal of queued owner alerts, followed by Cloudflare service changes by the website maintainer. Phase 1 now saves Leads only and queues no email; do not forward until publication and explicit approval.
 - [ ] Twilio incoming activation: preparation is complete and alerts held; waits for secure Auth Token, business-specific account/number/connector mapping, real media-access verification, publication approval, then number configuration and authorized delivery testing. Voice remains off.
 
 ## Incoming SMS/MMS preparation
@@ -268,7 +268,7 @@
 - [ ] First real picture message after Leslie approves activation
 
 ## Website Estimate Phase 1
-- [ ] Leads-only authenticated intake, retry-safe submission identity and full fields
-- [ ] Admin-only pipeline, match review, atomic customer conversion and dashboard indicator
-- [ ] Fictional/rollback-only permission, preservation and conversion tests; browser checks
-- [ ] Final Cloudflare contract; leave forwarding and publication off
+- [x] Leads-only authenticated intake, retry-safe submission identity and full fields
+- [x] Admin-only pipeline, match review, atomic customer conversion and dashboard indicator
+- [x] 633 automated tests, rollback-only permission/preservation/conversion checks and simulated desktop/mobile checks; clean safety review.
+- [x] Final Cloudflare contract prepared; forwarding, publication and all communications left off.

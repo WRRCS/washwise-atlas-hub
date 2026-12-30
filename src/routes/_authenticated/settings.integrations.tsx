@@ -189,8 +189,8 @@ function GodaddySection({ row, onChanged }: { row: IntegrationRow; onChanged: ()
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Website lead capture</p>
           <p className="text-xs text-muted-foreground mt-1">
             Keep this existing URL private. Your website service can forward mapped submissions here.
-            Currently every submission creates a lead and a client record, and queues an owner email alert.
-            Do not enable Cloudflare forwarding until Leads-only intake and notification coordination are ready.
+            Phase 1 saves Leads only, never creates customers automatically, and sends or queues no email alerts.
+            Keep Cloudflare forwarding disabled until publication and explicit approval. Existing Outlook delivery stays unchanged.
           </p>
         </div>
         {computedUrl ? (

@@ -341,7 +341,7 @@ export const sendTestLeadWebhook = createServerFn({ method: "POST" })
       .eq("tenant_id", tenantId).eq("provider", "godaddy").maybeSingle();
     const token = (integ?.settings as { webhook_token?: string } | null)?.webhook_token;
     if (!token) throw new Error("Generate the webhook URL first.");
-    if (!integ?.is_connected) throw new Error("Enable the GoDaddy integration first.");
+    if (!integ?.is_connected) throw new Error("Enable the Website Integration first.");
 
     // Only ever post to this app's own lead endpoint — never a caller-chosen server.
     if (!isAppUrl(data.origin)) throw new Error("Invalid origin");
@@ -355,7 +355,7 @@ export const sendTestLeadWebhook = createServerFn({ method: "POST" })
         email: "test@example.com",
         phone: "(555) 555-0100",
         service: "House Cleaning",
-        message: "This is a test submission from WRRCS.com.",
+        message: "This is a fictional Website Integration test submission.",
         source: "godaddy_website",
         _test: "true",
       }),

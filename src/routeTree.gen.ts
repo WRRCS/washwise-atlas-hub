@@ -56,6 +56,7 @@ import { Route as AuthenticatedInvoicesNewRouteImport } from './routes/_authenti
 import { Route as AuthenticatedJobsIndexRouteImport } from './routes/_authenticated/jobs.index'
 import { Route as AuthenticatedJobsJobIdRouteImport } from './routes/_authenticated/jobs.$jobId'
 import { Route as AuthenticatedJobsNewRouteImport } from './routes/_authenticated/jobs.new'
+import { Route as AuthenticatedLeadsIndexRouteImport } from './routes/_authenticated/leads.index'
 import { Route as AuthenticatedLeadsLeadIdRouteImport } from './routes/_authenticated/leads.$leadId'
 import { Route as AuthenticatedReportsIndexRouteImport } from './routes/_authenticated/reports.index'
 import { Route as AuthenticatedReportsBalancesRouteImport } from './routes/_authenticated/reports.balances'
@@ -338,6 +339,11 @@ const AuthenticatedJobsNewRoute = AuthenticatedJobsNewRouteImport.update({
   id: '/jobs/new',
   path: '/jobs/new',
   getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedLeadsIndexRoute = AuthenticatedLeadsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedLeadsRoute,
 } as any)
 const AuthenticatedLeadsLeadIdRoute =
   AuthenticatedLeadsLeadIdRouteImport.update({
@@ -630,6 +636,7 @@ export interface FileRoutesByFullPath {
   '/clients/': typeof AuthenticatedClientsIndexRoute
   '/invoices/': typeof AuthenticatedInvoicesIndexRoute
   '/jobs/': typeof AuthenticatedJobsIndexRoute
+  '/leads/': typeof AuthenticatedLeadsIndexRoute
   '/reports/': typeof AuthenticatedReportsIndexRoute
   '/super-admin/': typeof AuthenticatedSuperAdminIndexRoute
   '/reports/account/$clientId': typeof AuthenticatedReportsAccountClientIdRoute
@@ -665,7 +672,6 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/employees': typeof AuthenticatedEmployeesRoute
   '/inventory': typeof AuthenticatedInventoryRouteWithChildren
-  '/leads': typeof AuthenticatedLeadsRouteWithChildren
   '/messages': typeof AuthenticatedMessagesRoute
   '/my-jobs': typeof AuthenticatedMyJobsRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
@@ -714,6 +720,7 @@ export interface FileRoutesByTo {
   '/clients': typeof AuthenticatedClientsIndexRoute
   '/invoices': typeof AuthenticatedInvoicesIndexRoute
   '/jobs': typeof AuthenticatedJobsIndexRoute
+  '/leads': typeof AuthenticatedLeadsIndexRoute
   '/reports': typeof AuthenticatedReportsIndexRoute
   '/super-admin': typeof AuthenticatedSuperAdminIndexRoute
   '/reports/account/$clientId': typeof AuthenticatedReportsAccountClientIdRoute
@@ -802,6 +809,7 @@ export interface FileRoutesById {
   '/_authenticated/clients/': typeof AuthenticatedClientsIndexRoute
   '/_authenticated/invoices/': typeof AuthenticatedInvoicesIndexRoute
   '/_authenticated/jobs/': typeof AuthenticatedJobsIndexRoute
+  '/_authenticated/leads/': typeof AuthenticatedLeadsIndexRoute
   '/_authenticated/reports/': typeof AuthenticatedReportsIndexRoute
   '/_authenticated/super-admin/': typeof AuthenticatedSuperAdminIndexRoute
   '/_authenticated/reports/account/$clientId': typeof AuthenticatedReportsAccountClientIdRoute
@@ -890,6 +898,7 @@ export interface FileRouteTypes {
     | '/clients/'
     | '/invoices/'
     | '/jobs/'
+    | '/leads/'
     | '/reports/'
     | '/super-admin/'
     | '/reports/account/$clientId'
@@ -925,7 +934,6 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/employees'
     | '/inventory'
-    | '/leads'
     | '/messages'
     | '/my-jobs'
     | '/onboarding'
@@ -974,6 +982,7 @@ export interface FileRouteTypes {
     | '/clients'
     | '/invoices'
     | '/jobs'
+    | '/leads'
     | '/reports'
     | '/super-admin'
     | '/reports/account/$clientId'
@@ -1061,6 +1070,7 @@ export interface FileRouteTypes {
     | '/_authenticated/clients/'
     | '/_authenticated/invoices/'
     | '/_authenticated/jobs/'
+    | '/_authenticated/leads/'
     | '/_authenticated/reports/'
     | '/_authenticated/super-admin/'
     | '/_authenticated/reports/account/$clientId'
@@ -1445,6 +1455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedJobsNewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/leads/': {
+      id: '/_authenticated/leads/'
+      path: '/'
+      fullPath: '/leads/'
+      preLoaderRoute: typeof AuthenticatedLeadsIndexRouteImport
+      parentRoute: typeof AuthenticatedLeadsRoute
+    }
     '/_authenticated/leads/$leadId': {
       id: '/_authenticated/leads/$leadId'
       path: '/$leadId'
@@ -1732,10 +1749,12 @@ const AuthenticatedInventoryRouteWithChildren =
 
 interface AuthenticatedLeadsRouteChildren {
   AuthenticatedLeadsLeadIdRoute: typeof AuthenticatedLeadsLeadIdRoute
+  AuthenticatedLeadsIndexRoute: typeof AuthenticatedLeadsIndexRoute
 }
 
 const AuthenticatedLeadsRouteChildren: AuthenticatedLeadsRouteChildren = {
   AuthenticatedLeadsLeadIdRoute: AuthenticatedLeadsLeadIdRoute,
+  AuthenticatedLeadsIndexRoute: AuthenticatedLeadsIndexRoute,
 }
 
 const AuthenticatedLeadsRouteWithChildren =
