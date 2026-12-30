@@ -35,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/settings/integrations")({
 const META: Record<IntegrationProvider, { name: string; icon: typeof Building2; description: string; phase: string }> = {
   stripe: { name: "Stripe", icon: CreditCard, description: "Accept card and ACH payments on invoices.", phase: "Phase 2" },
   venmo: { name: "Venmo", icon: Wallet, description: "Send Venmo payment requests via pay-link deep links on invoices.", phase: "Available now" },
-  godaddy: { name: "GoDaddy website", icon: Globe, description: "Capture leads from your website contact form.", phase: "Available now" },
+  godaddy: { name: "Website Integration", icon: Globe, description: "Capture leads from your website contact form.", phase: "Available now" },
   turno: { name: "Turno", icon: Home, description: "Auto-schedule Airbnb turnovers when Turno sends a reservation webhook.", phase: "Available now" },
 };
 
@@ -188,8 +188,9 @@ function GodaddySection({ row, onChanged }: { row: IntegrationRow; onChanged: ()
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Website lead capture</p>
           <p className="text-xs text-muted-foreground mt-1">
-            Paste this webhook URL into your GoDaddy website's contact form.
-            Every submission becomes a lead under <em>Leads</em> and a prospective client under <em>Clients</em>.
+            Keep this existing URL private. Your website service can forward mapped submissions here.
+            Currently every submission creates a lead and a client record, and queues an owner email alert.
+            Do not enable Cloudflare forwarding until Leads-only intake and notification coordination are ready.
           </p>
         </div>
         {computedUrl ? (
@@ -208,12 +209,13 @@ function GodaddySection({ row, onChanged }: { row: IntegrationRow; onChanged: ()
               <Button variant="ghost" onClick={disconnect}>Disable</Button>
             </div>
             <div className="text-xs text-muted-foreground pt-2 border-t border-border/40">
-              <p className="font-medium text-foreground mb-2">How to hook this up in GoDaddy</p>
+              <p className="font-medium text-foreground mb-2">Cloudflare forwarding preparation — not activated</p>
               <ol className="list-decimal ml-5 space-y-1">
-                <li>Edit your GoDaddy form (Contact / Quote / Booking).</li>
-                <li>Under <em>After submission</em>, choose <em>Send to webhook</em> (or use Zapier/Make with a Webhook POST action if your plan doesn't include webhooks).</li>
-                <li>Paste the URL above and set the method to <code>POST</code>.</li>
-                <li>Save, publish, and submit a test entry. Expected form fields: <code>name</code>, <code>email</code>, <code>phone</code>, <code>service</code>, <code>message</code>.</li>
+                <li>Store the existing full URL as a secret in the Cloudflare website service. Do not rotate it or include it in public page code.</li>
+                <li>Prepare a server-side <code>POST</code> with <code>Content-Type: application/json</code>.</li>
+                <li>Map <code>Name → name</code>, <code>Email → email</code>, <code>Phone → phone</code>, <code>Service → service</code>, and <code>Notes → message</code>; set <code>source</code> to <code>website</code>.</li>
+                <li>Include City, Frequency, Size and Date in the message with labels. Keep Fax as the website's spam-trap field, not customer information.</li>
+                <li>Keep forwarding disabled until the app saves Leads without creating customers or queuing email alerts, and the existing Outlook estimate delivery is coordinated.</li>
               </ol>
             </div>
           </>

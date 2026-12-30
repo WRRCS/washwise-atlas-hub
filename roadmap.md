@@ -248,3 +248,10 @@
 - [x] Verify 581 tests and desktop/mobile browser cases with fictional reports; no notifications or data changes.
 - [x] Existing administrator signed-in walkthrough — authorized info@washrinserepeatcleaning.com, desktop/mobile, real pending/failed reports, all sections, no final runtime/console errors.
 - [x] Leave unpublished for Leslie’s review.
+
+## Website migration follow-up (Dec 30 2026)
+- [x] Rename Website Integration and replace GoDaddy instructions with gated Cloudflare field mapping; keep endpoint, private token, provider key and behavior unchanged. Read-only owner browser check and build pass.
+- [x] Record permanent TurnoverSmart multi-business, business-specific identity/integrations/payments, separation and hybrid/offline requirements in project memory; no full conversion.
+- [x] Review Turno evidence, Twilio SMS/MMS receive prerequisites and Stripe webhook event gaps without changes, messages or publishing; completion instructions delivered in chat.
+- [ ] Website forwarding activation: waits for coordinated approval of Leads-only intake and removal of queued owner alerts, followed by Cloudflare service changes by the website maintainer. Existing endpoint currently creates a client and queues email; do not forward yet.
+- [ ] Twilio incoming activation: waits for approved secure Auth Token setup, owner-alert hold, MMS storage/display and retry-safe receive work, then number configuration and authorized testing; voice remains off.
