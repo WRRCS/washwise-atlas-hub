@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { clientContact, clientContactMap, staffDirectory } from "@/lib/privacy";
 import { accessState, signInServiceError, type AccessState, type InviteRecordStatus } from "@/lib/staff-invite";
 import { signInAccessChange } from "@/lib/staff-access";
+import { preferredStaffRole } from "@/lib/staff-roles";
 
 // ============= Clients =============
 
@@ -520,8 +521,12 @@ export const listEmployees = createServerFn({ method: "GET" })
       staffDirectory(context.supabase),
       context.supabase.from("user_roles").select("user_id, role"),
     ]);
-    const rolesMap = new Map<string, string>();
-    (roles ?? []).forEach((r) => rolesMap.set(r.user_id, r.role));
+    const rolesByUser = new Map<string, string[]>();
+    for (const r of roles ?? []) {
+      const userRoles = rolesByUser.get(r.user_id) ?? [];
+      userRoles.push(r.role);
+      rolesByUser.set(r.user_id, userRoles);
+    }
     const list = profs.map((p) => ({
       id: p.id,
       full_name: p.full_name,
@@ -529,7 +534,7 @@ export const listEmployees = createServerFn({ method: "GET" })
       phone: p.phone,
       is_active: p.is_active,
       hourly_rate_cents: p.hourly_rate_cents,
-      role: rolesMap.get(p.id) ?? "employee",
+      role: preferredStaffRole(rolesByUser.get(p.id) ?? []),
     }));
 
     const { data: isStaff } = await context.supabase.rpc("is_owner_or_manager");
