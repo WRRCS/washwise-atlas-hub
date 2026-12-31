@@ -99,6 +99,12 @@ function needsReply(
   return now - new Date(stamp).getTime() > REPLY_STALE_HOURS * 60 * 60 * 1000;
 }
 
+/** Database form of needsReply, shared by the paged list and the all-leads badge count. */
+function needsReplyFilter(now = Date.now()): string {
+  const cutoff = new Date(now - REPLY_STALE_HOURS * 3600000).toISOString();
+  return `status.eq.new,status.eq.follow_up_needed,and(status.eq.contacted,last_contacted_at.lt.${cutoff}),and(status.eq.contacted,last_contacted_at.is.null,created_at.lt.${cutoff})`;
+}
+
 export const listLeads = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
@@ -117,10 +123,7 @@ export const listLeads = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .range(data.offset, data.offset + 49);
-    if (data.needs_reply) {
-      const cutoff = new Date(Date.now() - REPLY_STALE_HOURS * 3600000).toISOString();
-      q = q.or(`status.eq.new,status.eq.follow_up_needed,and(status.eq.contacted,last_contacted_at.lt.${cutoff}),and(status.eq.contacted,last_contacted_at.is.null,created_at.lt.${cutoff})`);
-    }
+    if (data.needs_reply) q = q.or(needsReplyFilter());
     if (data.status) q = q.eq("status", data.status);
     if (data.source) q = q.eq("source", data.source);
     if (data.days) {
@@ -155,6 +158,18 @@ export const listLeads = createServerFn({ method: "POST" })
       ack_status: r.ack_status ?? null,
       ack_claimed_at: r.ack_claimed_at ?? null,
     }));
+  });
+
+/** All leads waiting on a response, independent of the page or filters currently shown. */
+export const countNeedsReplyLeads = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<number> => {
+    const { count, error } = await context.supabase
+      .from("leads")
+      .select("id", { count: "exact", head: true })
+      .or(needsReplyFilter());
+    if (error) throw new Error(error.message);
+    return count ?? 0;
   });
 
 export const countNewLeads = createServerFn({ method: "GET" })

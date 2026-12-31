@@ -1,5 +1,9 @@
 # Roadmap
 
+## Project monitoring fixes (Dec 31 2026)
+- [x] Voice caller capture saves the client and lead without the removed customer notes field.
+- [x] Leads Needs a Reply badge counts all waiting leads independently of the visible page and filters.
+
 ## Opened cleaning readability (Dec 20 2026)
 - [x] Re-ran saved four-size cleaning-details checks after compact button changes as Leslie Walker: title/address, notes, tabs, full scrolling and Close/Back pass; 498 unit tests and typecheck pass. No records or permissions changed. Physical devices and publication remain separate.
 - [ ] Active arrival/lunch/clock-out visual check: Leslie Walker is clocked out; browser-local clock simulation did not render the active controls. Do not start a real clock just for testing. Verify when Leslie has an authorized active workday; physical-device check still outstanding.

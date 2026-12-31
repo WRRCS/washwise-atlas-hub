@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/app-shell";
 import { LogLeadDialog } from "@/components/log-lead-dialog";
 import {
   listLeads,
+  countNeedsReplyLeads,
   leadSourceLabel,
   type LeadRow,
 } from "@/lib/leads.functions";
@@ -35,6 +36,7 @@ function LeadsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const listFn = useServerFn(listLeads);
+  const countFn = useServerFn(countNeedsReplyLeads);
   const search = Route.useSearch();
   const filter = search.filter ?? "all";
   const days = search.days ?? null;
@@ -52,8 +54,12 @@ function LeadsPage() {
       ...(source !== "all" ? { source } : {}), ...(days ? { days } : {}) } }),
   });
 
+  const { data: needsReplyCount = 0 } = useQuery({
+    queryKey: ["leads", "needs-reply-count"],
+    queryFn: () => countFn(),
+  });
+
   const sources = Array.from(new Set(["website", "phone", "text", "airbnb", "vrbo", "referral", "other", source, ...leads.map((l) => l.source)])).filter((s) => s !== "all").sort();
-  const needsReplyCount = leads.filter((l) => l.needs_reply).length;
 
   const filtered = leads.filter((l) => {
     if (filter === "needs_reply") return l.needs_reply;

@@ -173,7 +173,7 @@ export const Route = createFileRoute("/api/public/twilio/voice/$tenantId/gather"
   },
 });
 
-async function saveCallerInfo(
+export async function saveCallerInfo(
   admin: ReturnType<typeof createClient<Database>>,
   tenantId: string,
   callId: string,
@@ -194,12 +194,7 @@ async function saveCallerInfo(
     last_name: rest.join(" ") || null,
     email, phone,
     service_address: address,
-    notes: [
-      "Lead from voice AI",
-      service ? `Interested in: ${service}` : null,
-      notes ? `Notes: ${notes}` : null,
-    ].filter(Boolean).join("\n\n"),
-  } as never).select("id").maybeSingle();
+  }).select("id").maybeSingle();
   if (ce) return { ok: false, error: ce.message };
 
   const { data: newLead, error: le } = await admin.from("leads").insert({
@@ -208,7 +203,11 @@ async function saveCallerInfo(
     source: "voice_ai",
     status: "new",
     service_interest: service,
-    notes,
+    notes: [
+      "Lead from voice AI",
+      service ? `Interested in: ${service}` : null,
+      notes ? `Notes: ${notes}` : null,
+    ].filter(Boolean).join("\n\n"),
     payload: { ...args, from_number: fromNumber, _received_at: new Date().toISOString() },
   } as never).select("id").maybeSingle();
   if (le) return { ok: false, error: le.message };
