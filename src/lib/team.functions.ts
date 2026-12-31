@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { staffDirectory } from "@/lib/privacy";
+import { preferredStaffRole } from "@/lib/staff-roles";
 
 /**
  * Server-side pricing-visibility check, shared by any server fn that returns
@@ -84,8 +85,12 @@ export const listTeamRoster = createServerFn({ method: "GET" })
       context.supabase.rpc("is_owner"),
     ]);
 
-    const roleMap = new Map<string, string>();
-    (roles ?? []).forEach((r) => roleMap.set(r.user_id, r.role));
+    const rolesByUser = new Map<string, string[]>();
+    for (const r of roles ?? []) {
+      const userRoles = rolesByUser.get(r.user_id) ?? [];
+      userRoles.push(r.role);
+      rolesByUser.set(r.user_id, userRoles);
+    }
 
     // Managers get email for editing; home addresses are private to owners only.
     let contactMap = new Map<string, { email: string | null; address: string | null }>();
@@ -106,7 +111,7 @@ export const listTeamRoster = createServerFn({ method: "GET" })
         email: contactMap.get(p.id)?.email ?? null,
         phone: p.phone,
         address: contactMap.get(p.id)?.address ?? null,
-        role: roleMap.get(p.id) ?? "employee",
+        role: preferredStaffRole(rolesByUser.get(p.id) ?? []),
         is_active: p.is_active !== false,
       }));
   });
