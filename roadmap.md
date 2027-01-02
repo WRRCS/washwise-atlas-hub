@@ -295,3 +295,6 @@
 - [x] 648 tests, rollback-only database checks, simulated desktop/phone checks and email preview; no real email sent, unpublished, switch off.
 - [ ] Activation: waits for Leslie's approval of the preview, publication, then turning the switch on and Cloudflare forwarding by the website maintainer.
 - [ ] First real acknowledgment (real delivery is untested until Leslie authorizes one send).
+
+- [x] Approved live database fixes applied (migration 0118): two job_photos lookup indexes; jobs/job_employees/job_photos policies evaluate identity helpers once per statement. Visibility fingerprints identical before/after for Leslie Walker, WRRCS owner and practice owner. Background history kept in full (Leslie's decision).
+- [ ] Compare peak-day stalls and Disk IO alerts after a representative week before deciding on Mini.
