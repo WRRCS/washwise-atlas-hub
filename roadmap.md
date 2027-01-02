@@ -298,3 +298,5 @@
 
 - [x] Approved live database fixes applied (migration 0118): two job_photos lookup indexes; jobs/job_employees/job_photos policies evaluate identity helpers once per statement. Visibility fingerprints identical before/after for Leslie Walker, WRRCS owner and practice owner. Background history kept in full (Leslie's decision).
 - [ ] Compare peak-day stalls and Disk IO alerts after a representative week before deciding on Mini.
+- [ ] Seven-day database comparison on or after Jan 8 2027 against /mnt/documents/database-baseline-2027-01-01.md (only when Leslie asks; view-only).
+- [ ] Offered, not built: jobs detail screen still runs its own 60 s clock timer; other 10-30 s screen refreshes unchanged pending Leslie's decision on freshness.
