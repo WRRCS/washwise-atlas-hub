@@ -1,6 +1,7 @@
 import { PhotoUploadStatus } from "@/components/photo-upload-status";
 import { LocalPhotoThumb } from "@/components/local-photo-thumb";
 import { EmployeeClockControls } from "@/components/employee-clock-controls";
+import { myShiftQuery } from "@/lib/shift-query";
 import { EmployeeReminderBanner } from "@/components/employee-reminder-banner";
 import { clockTotals } from "@/lib/clock-totals";
 import { jobLocation } from "@/lib/job-location";
@@ -343,7 +344,8 @@ function TodayView() {
     queryFn: () => list({ data: { from, to } }),
   });
 
-  const shiftQ = useQuery({ queryKey: ["my-shift"], queryFn: () => getShiftFn(), refetchInterval: 60000 });
+  // EmployeeClockControls is always mounted above this tab and owns the 15-second timer.
+  const shiftQ = useQuery(myShiftQuery(() => getShiftFn(), false));
   const clockedIn = !!shiftQ.data;
   const { clockOut: clockOutDay, busy: clockOutBusy } = useClockOutDay(trackGps);
   // Ignore extra taps while one clock-in/arrival is still being saved.

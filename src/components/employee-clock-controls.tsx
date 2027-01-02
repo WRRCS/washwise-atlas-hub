@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { employeeClockAction } from "@/lib/employee-clock.functions";
 import { canClockOutForDay } from "@/lib/employee-clock-state";
 import { getMyShift } from "@/lib/time.functions";
+import { myShiftQuery } from "@/lib/shift-query";
 import { useT, useLanguage } from "@/lib/i18n";
 import { remindOutstandingPhotos } from "@/lib/photo-send-all";
 
@@ -21,7 +22,7 @@ export function EmployeeClockControls({ endOfDayOnly = false, compact = false }:
   const qc = useQueryClient();
   const t = useT();
   const { lang } = useLanguage();
-  const q = useQuery({ queryKey: ["my-shift"], queryFn: () => getShift(), refetchInterval: 15000 });
+  const q = useQuery(myShiftQuery(() => getShift()));
   const [open, setOpen] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [description, setDescription] = useState("");

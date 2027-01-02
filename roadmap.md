@@ -1,5 +1,13 @@
 # Roadmap
 
+## Database efficiency (Jan 2 2027)
+- [x] Check latest history (restore point 17b14d2), measure health, query/index plans and temporary work; preserve unrelated work.
+- [ ] Apply photo indexes and permission-check optimization — awaiting Leslie's separate production approval.
+- [x] Verify app-only removal of redundant unread-count requests and duplicate clock polling, with unchanged update timing; 658 tests and clean safety review.
+- [x] Save measured report and provisional Tiny recommendation; Leslie Walker desktop/phone assistance and 16-photo gallery passed, isolated upload/retry checks passed.
+- [ ] Post-change production SQL/access/resource benchmarks and administrator Dashboard/new-upload round trip — wait for database approval; real uploads must not trigger unapproved communications.
+- [ ] Background-run history deletion — awaiting approval of the exact scope and retention; minute reminder service unchanged.
+
 ## Project monitoring fixes (Dec 31 2026)
 - [x] Voice caller capture saves the client and lead without the removed customer notes field.
 - [x] Leads Needs a Reply badge counts all waiting leads independently of the visible page and filters.

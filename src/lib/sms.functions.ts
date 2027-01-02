@@ -123,11 +123,15 @@ export const getUnreadCount = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<number> => {
     const { data: isMgr } = await context.supabase.rpc("is_owner_or_manager");
     if (!isMgr) return 0;
-    const { tenantId } = await getTenantAndNumber(context);
+    // Counting unread texts needs neither the sending number nor a second role check.
+    const { data: profile, error: profileError } = await context.supabase
+      .from("profiles").select("tenant_id").eq("id", context.userId).maybeSingle();
+    if (profileError) throw new Error(profileError.message);
+    if (!profile?.tenant_id) throw new Error("No tenant");
     const { count, error } = await (context.supabase as any)
       .from("sms_messages")
       .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId)
+      .eq("tenant_id", profile.tenant_id)
       .eq("direction", "inbound")
       .is("read_at", null);
     if (error) throw new Error(error.message);
